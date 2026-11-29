@@ -35,11 +35,14 @@ jobs:
       - name: Verify distributable notices
         shell: pwsh
         run: |
-          $required = @('Tracker.exe', 'README.txt', 'LICENSE.txt', 'NOTICE.txt', 'THIRD_PARTY_NOTICES.md')
+          $required = @(
+            'Tracker.exe', 'README.txt', 'LICENSE.txt', 'NOTICE.txt', 'THIRD_PARTY_NOTICES.md',
+            'licenses/PdfPig-LICENSE.txt', 'licenses/SQLite-LICENSE.txt',
+            'licenses/SQLitePCLRaw-LICENSE.txt', 'licenses/SQLitePCLRaw-NOTICE.txt'
+          )
           foreach ($name in $required) {
             if (!(Test-Path -LiteralPath "dist/win-x64/$name")) { throw "Missing distributable file: $name" }
           }
-          if (!(Test-Path -LiteralPath 'dist/win-x64/licenses')) { throw 'Bundled dependency licenses are missing.' }
       - name: Upload Windows package for manual validation
         uses: actions/upload-artifact@v4
         with:
