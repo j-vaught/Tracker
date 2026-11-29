@@ -23,7 +23,7 @@ internal sealed class TrackerTempSession : IDisposable
     static void RemoveSession(string root,string folder)
     {
         string full=Path.GetFullPath(folder);
-        if(!Path.GetDirectoryName(full)!.Equals(Path.GetFullPath(root),StringComparison.OrdinalIgnoreCase)||!Guid.TryParseExact(Path.GetFileName(full),"N",out _))return;
+        if(!Path.GetDirectoryName(full)!.Equals(Path.GetFullPath(root),SafeFiles.PathComparison)||!Guid.TryParseExact(Path.GetFileName(full),"N",out _))return;
         RequireNormal(root);RequireNormal(full);
         if(File.ReadAllText(Path.Combine(full,"tracker-session.txt"))!=Marker)return;
         // Session files are flat; never recurse into links, folders or unrelated data.
@@ -77,8 +77,9 @@ internal static class TrackerTemp
     }
     internal static string StagingFile(string destination)
     {
-        // Atomic replacement requires a source on the destination's volume.
-        if(string.Equals(Path.GetPathRoot(Path.GetFullPath(destination)),Path.GetPathRoot(Root),StringComparison.OrdinalIgnoreCase))
+        // Unix mount points can share the "/" root while residing on different volumes.
+        // Stage beside the destination there so replacement always uses the same volume.
+        if(OperatingSystem.IsWindows()&&string.Equals(Path.GetPathRoot(Path.GetFullPath(destination)),Path.GetPathRoot(Root),SafeFiles.PathComparison))
             try{return NewFile(".tmp");}catch(IOException){}catch(UnauthorizedAccessException){}
         return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!,".t-"+Guid.NewGuid().ToString("N")[..16]+".tmp");
     }
@@ -123,7 +124,7 @@ internal static class TrackerTemp
                         using var metadata=System.Text.Json.JsonDocument.Parse(File.ReadAllText(journal));
                         if(metadata.RootElement.ValueKind!=System.Text.Json.JsonValueKind.Object)continue;
                         if(!metadata.RootElement.TryGetProperty("Committed",out var committed)||committed.ValueKind!=System.Text.Json.JsonValueKind.True)continue;
-                        foreach(string file in Directory.EnumerateFiles(folder).Where(file=>!file.Equals(journal,StringComparison.OrdinalIgnoreCase)))File.Delete(file);
+                        foreach(string file in Directory.EnumerateFiles(folder).Where(file=>!file.Equals(journal,SafeFiles.PathComparison)))File.Delete(file);
                         File.Delete(journal);Directory.Delete(folder,false);
                     }
                     catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Text.Json.JsonException){}

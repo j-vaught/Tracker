@@ -22,7 +22,7 @@ public sealed partial class Library : IDisposable
     internal Library(string root,string? cache,AdditionUndoHistory additions):this(root,cache)
     {additions.RequireRoot(Root);Additions=additions;}
     public static bool IsIndexFile(string path)=>Path.GetFileName(path).StartsWith(IndexFilename,StringComparison.OrdinalIgnoreCase);
-    string Relative(string path)=>Path.GetRelativePath(Root,path).Replace('\\','/');
+    string Relative(string path)=>SafeFiles.RelativePath(Root,path);
     static string Stamp(string path) { var f=new FileInfo(path); return f.Length+":"+f.LastWriteTimeUtc.Ticks; }
     public bool Refresh(Action<string>? progress=null,CancellationToken cancellation=default)
     {
@@ -32,12 +32,12 @@ public sealed partial class Library : IDisposable
         void CommitBatch(){if(batchTransaction){db.Execute("COMMIT");batchTransaction=false;batchSize=0;}}
         try
         {
-        Issues.Clear();RecoverPendingDeletions(); var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var availableFiles=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var metadataErrors=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        Issues.Clear();RecoverPendingDeletions(); var seen=new HashSet<string>(SafeFiles.PathComparer);
+        var availableFiles=new HashSet<string>(SafeFiles.PathComparer);
+        var metadataErrors=new Dictionary<string,string>(SafeFiles.PathComparer);
         var reporter=new IndexProgressReporter(progress);reporter.Report("Reading search index…");
         var owners=AttachmentOwners();
-        var old=db.Query("SELECT path,stamp FROM files").ToDictionary(x=>x[0],x=>x[1],StringComparer.OrdinalIgnoreCase);
+        var old=db.Query("SELECT path,stamp FROM files").ToDictionary(x=>x[0],x=>x[1],SafeFiles.PathComparer);
         foreach(string category in Categories)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -209,7 +209,7 @@ public sealed partial class Library : IDisposable
         using var input=sourceFile==null?null:File.OpenRead(sourceFile);
         string folder=Path.Combine(Root,r.Category,r.Date);
         Directory.CreateDirectory(folder);
-        string extension=sourceFile==null?".txt":Path.GetExtension(sourceFile);r.OriginalFilename=sourceFile==null?"":Path.GetFileName(sourceFile);
+        string extension=sourceFile==null?".txt":SafeFiles.Name(Path.GetExtension(sourceFile));r.OriginalFilename=sourceFile==null?"":Path.GetFileName(sourceFile);
         string stem=string.Join('_',new[]{DocumentFilename.Part(r.Title,90),DocumentFilename.Part(r.Author,32),DocumentFilename.Part(r.Year,12)}.Where(value=>value.Length>0));
         if(stem.Length==0)stem="Document";
         for(int suffix=0;suffix<10000;suffix++)

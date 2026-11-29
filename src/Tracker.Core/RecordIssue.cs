@@ -8,10 +8,6 @@ internal sealed record RecordIssue(RecordIssueKind Kind,string Hint)
     public string Summary=>string.Join("; ",new[]{
         (Kind&RecordIssueKind.MetadataUnreadable)!=0?"Metadata unreadable":"",
         (Kind&RecordIssueKind.AttachmentUnavailable)!=0?"Attachment unavailable":""}.Where(text=>text.Length>0)) is {Length:>0} text?text:"No issue";
-    public Color Background=>(Kind&RecordIssueKind.MetadataUnreadable)!=0?Color.FromArgb(255,204,199):
-        (Kind&RecordIssueKind.AttachmentUnavailable)!=0?Color.FromArgb(255,225,239):SystemColors.Window;
-    public Color SelectedBackground=>(Kind&RecordIssueKind.MetadataUnreadable)!=0?Color.FromArgb(245,173,164):
-        (Kind&RecordIssueKind.AttachmentUnavailable)!=0?Color.FromArgb(239,180,210):SystemColors.Highlight;
     public static string Key(Record record)=>record.MetadataPath+"|"+record.Id;
     public static bool Same(IReadOnlyDictionary<string,RecordIssue> a,IReadOnlyDictionary<string,RecordIssue> b)=>
         a.Count==b.Count&&a.All(pair=>b.TryGetValue(pair.Key,out var issue)&&issue==pair.Value);

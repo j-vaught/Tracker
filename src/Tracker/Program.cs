@@ -1,11 +1,9 @@
-using System.Text;
 namespace Tracker;
 internal static class Program
 {
     [STAThread]
     static int Main(string[] args)
     {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         try
         {
         if(args.Contains("--self-test")) return SelfTests.Run(args);

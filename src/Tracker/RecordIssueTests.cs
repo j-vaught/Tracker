@@ -22,7 +22,7 @@ internal static class RecordIssueTests
         File.Delete(healthy.AttachmentPath);library.Refresh();
         var combined=library.IssueFor(healthy)!;
         check(combined.Kind.HasFlag(RecordIssueKind.MetadataUnreadable|RecordIssueKind.AttachmentUnavailable)&&combined.Hint.Contains("Metadata cannot be read")&&combined.Hint.Contains("Attachment unavailable"),"Multiple issues on one row are all listed in its hover hint");
-        check(combined.Background==new RecordIssue(RecordIssueKind.MetadataUnreadable,"").Background,"Metadata errors take color priority over missing attachments");
+        check(combined.Background()==new RecordIssue(RecordIssueKind.MetadataUnreadable,"").Background(),"Metadata errors take color priority over missing attachments");
         File.WriteAllText(healthy.MetadataPath,healthyJson);File.WriteAllText(healthy.AttachmentPath,"fixture");library.Refresh();
         check(library.IssueFor(healthy)==null,"Repairing metadata and restoring the attachment clears all row highlighting");
         var snapshot=library.RecordIssues.ToDictionary(pair=>pair.Key,pair=>pair.Value);library.Refresh();

@@ -1,8 +1,18 @@
 # Build Tracker V3 from scratch
 
-## 1. Install development tools
+## Run the shared core checks
 
-Use Windows 10/11 x64, the **.NET 9 SDK** and **PowerShell 7** (`pwsh`). Git is optional if you download the repository as a ZIP. The SDK is needed to compile Tracker; people running the portable download do not need it.
+Install the .NET 10 SDK on Linux, macOS or Windows. From the repository root, run the executable test project against the supplied V3 example library.
+
+```text
+dotnet run --project src/Tracker.Core.Tests -c Release -- example-library
+```
+
+The checks use disposable copies. They cover indexing and moving a V3 library, Active Folders, metadata edits, PDF extraction, import and Undo. The desktop app and its interactive tests run on Windows.
+
+## 1. Install Windows development tools
+
+Use Windows 10/11 x64, the **.NET 10 SDK** and **PowerShell 7** (`pwsh`). Git is optional if you download the repository as a ZIP. The SDK is needed to compile Tracker; people running the portable download do not need it.
 
 Check the tools from PowerShell:
 
@@ -11,7 +21,7 @@ dotnet --list-sdks
 pwsh --version
 ```
 
-The application targets `net9.0-windows` and uses bundled PdfPig 0.1.16. An initial build needs internet access to restore NuGet packages and Windows runtime packs unless they are already cached. No OCX registration, database server or icon-generation tool is required. Finished application and tree icons are included in the source.
+The application targets `net10.0-windows` and references the shared `net10.0` core, which bundles SQLite and PdfPig 0.1.16. An initial build needs internet access to restore NuGet packages and Windows runtime packs unless they are already cached. No OCX registration, database server or icon-generation tool is required. Finished application and tree icons are included in the source.
 
 ## 2. Get the source
 
@@ -50,6 +60,8 @@ pwsh -File src/scripts/Test.ps1
 The first command runs the interface/workflow subset. The full suite also includes a 10,000-record search benchmark and can take several minutes. Use an interactive Windows desktop for GUI checks. The script uses `example-library` and isolated temporary copies; never point tests at a real library. Reports go to ignored `artifacts/tests/`.
 
 Microphone hardware, external file associations and simultaneous real-world Dropbox clients require separate manual checks. File-lock, metadata and deletion tests use disposable data.
+
+For manual library compatibility validation, copy a closed V3 library and open the copy in the new Windows build. Check the category counts, run a saved Active Folder query and open an existing PDF. Import a PDF or edit a record, close the app and reopen the copy in V3.0.1. Check that the edited record, attachment and Active Folder results are available. On Linux, run the same core check command above. The workflow publishes a Windows x64 build artifact for manual testing.
 
 ## 5. Package a build
 

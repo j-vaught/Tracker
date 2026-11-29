@@ -6,8 +6,8 @@ public sealed partial class MainForm
     {
         var records=sender is ResultsGrid view?view.Items:rows;
         if(e.RowIndex<0||e.RowIndex>=records.Count||library?.IssueFor(records[e.RowIndex]) is not {} issue)return;
-        e.CellStyle!.BackColor=issue.Background;e.CellStyle.ForeColor=Color.Black;
-        e.CellStyle.SelectionBackColor=issue.SelectedBackground;e.CellStyle.SelectionForeColor=Color.Black;
+        e.CellStyle!.BackColor=issue.Background();e.CellStyle.ForeColor=Color.Black;
+        e.CellStyle.SelectionBackColor=issue.SelectedBackground();e.CellStyle.SelectionForeColor=Color.Black;
     }
     void IssueToolTip(object? sender,DataGridViewCellToolTipTextNeededEventArgs e)
     {
@@ -30,9 +30,9 @@ public sealed partial class MainForm
                 {
                     var format=new DataGridViewCellFormattingEventArgs(column,0,null,typeof(string),new DataGridViewCellStyle());FormatIssueCell(grid,format);
                     string tooltip=grid.Rows[0].Cells[column].ToolTipText;
-                    check(format.CellStyle!.BackColor==issue.Background&&format.CellStyle.SelectionBackColor==issue.SelectedBackground&&tooltip==issue.Hint,"Issue row color, selection and hover apply to column "+grid.Columns[column].Name+" for "+kind);
+                    check(format.CellStyle!.BackColor==issue.Background()&&format.CellStyle.SelectionBackColor==issue.SelectedBackground()&&tooltip==issue.Hint,"Issue row color, selection and hover apply to column "+grid.Columns[column].Name+" for "+kind);
                 }
-                colors.Add(issue.Background);
+                colors.Add(issue.Background());
             }
             check(colors.Count==2,"Metadata and missing attachment issues use distinct row colors");
             library.RecordIssues.Remove(key);

@@ -49,9 +49,15 @@ Tracker V3 reads JSON metadata.
 
 ## Source code
 
-`src/Tracker/` contains the C# WinForms application and its tests. `src/scripts/` contains build, test and package commands. [`example-library/`](example-library/) contains an example library with fictional records and sample import files, while `downloads/` contains the ready-to-run portable ZIP.
+`src/Tracker/` contains the Windows desktop application. `src/Tracker.Core/` contains the shared C# library engine, and `src/Tracker.Core.Tests/` runs its compatibility checks on Linux, macOS and Windows. `src/scripts/` contains Windows build, test and package commands. [`example-library/`](example-library/) contains an example library with fictional records and sample import files, while `downloads/` contains the ready-to-run portable ZIP.
 
-With the .NET 9 SDK and PowerShell 7 installed on Windows:
+Run the core checks with the .NET 10 SDK on Linux, macOS or Windows. The checks use temporary copies of the example library.
+
+```text
+dotnet run --project src/Tracker.Core.Tests -c Release -- example-library
+```
+
+Build and test the desktop app with PowerShell 7 on Windows.
 
 ```powershell
 pwsh -File src/scripts/Build-Release.ps1
@@ -76,4 +82,8 @@ PDF reading is supplied by PdfPig, licensed under Apache License 2.0. Its comple
 
 The self-contained release embeds .NET runtime components. Microsoft publishes .NET under MIT with additional third-party notices: <https://github.com/dotnet/runtime/blob/main/LICENSE.TXT> and <https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT>. The runtime license and third-party notice files are included in the portable ZIP. No Microsoft endorsement is implied.
 
-SQLite access uses the Windows-provided `winsqlite3.dll`; recording uses Windows `winmm.dll`. These operating-system components are not copied into this source package.
+### SQLite
+
+SQLitePCLRaw 3.0.5 is licensed under Apache License 2.0. The [license](src/Tracker/licenses/SQLitePCLRaw-LICENSE.txt) and [notice](src/Tracker/licenses/SQLitePCLRaw-NOTICE.txt) are included in portable builds. The bundle includes [SQLite 3.53.4](src/Tracker/licenses/SQLite-LICENSE.txt), which is in the public domain.
+
+The Windows desktop app uses the operating system's `winmm.dll` for recording.

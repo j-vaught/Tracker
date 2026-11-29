@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tracker.Core/Tracker.Core.csproj" />
+    <Compile Include="../Tracker/JsonOnlyTests.cs" Link="JsonOnlyTests.cs" />
+    <Compile Include="../Tracker/IndexReuseTests.cs" Link="IndexReuseTests.cs" />
+  </ItemGroup>
+</Project>

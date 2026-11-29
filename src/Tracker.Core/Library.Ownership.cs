@@ -5,8 +5,8 @@ namespace Tracker;
 
 public sealed partial class Library
 {
-    readonly HashSet<string> pendingAttachmentMetadata=new(StringComparer.OrdinalIgnoreCase);
-    readonly HashSet<string> sharedAttachmentMetadata=new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> pendingAttachmentMetadata=new(SafeFiles.PathComparer);
+    readonly HashSet<string> sharedAttachmentMetadata=new(SafeFiles.PathComparer);
     sealed record IndexedAttachment(string Metadata,string Attachment,string Id,string Pending);
     List<IndexedAttachment> attachmentReferences=[];
     List<IndexedAttachment> ReadAttachmentReferences()
@@ -22,14 +22,14 @@ public sealed partial class Library
     }
     Dictionary<string,string> AttachmentOwners()
     {
-        var owners=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        var owners=new Dictionary<string,string>(SafeFiles.PathComparer);
         pendingAttachmentMetadata.Clear();sharedAttachmentMetadata.Clear();
         attachmentReferences=ReadAttachmentReferences();
         foreach(var row in attachmentReferences)
         {
             string metadata=SafeFiles.Resolve(Root,row.Metadata);
             string attachment=SafeFiles.Resolve(Path.GetDirectoryName(metadata)!,row.Attachment);
-            if(!owners.TryAdd(attachment,metadata)&&!owners[attachment].Equals(metadata,StringComparison.OrdinalIgnoreCase)){sharedAttachmentMetadata.Add(metadata);sharedAttachmentMetadata.Add(owners[attachment]);}
+            if(!owners.TryAdd(attachment,metadata)&&!owners[attachment].Equals(metadata,SafeFiles.PathComparison)){sharedAttachmentMetadata.Add(metadata);sharedAttachmentMetadata.Add(owners[attachment]);}
             if(row.Pending.Length>0&&File.Exists(SafeFiles.Resolve(Path.GetDirectoryName(metadata)!,row.Pending)))pendingAttachmentMetadata.Add(metadata);
         }
         return owners;
@@ -39,7 +39,7 @@ public sealed partial class Library
         if(metadata.Records.Count!=1)return false;var record=metadata.Records[0];if(record.PermanentlyDeleted)return false;
         string source=record.AttachmentPath;bool pending=record.PendingAttachmentSource.Length>0;
         if(pending){source=SafeFiles.Resolve(Path.GetDirectoryName(path)!,record.PendingAttachmentSource);if(!File.Exists(source)){owners[record.AttachmentPath]=path;return false;}}
-        else if(!owners.TryGetValue(source,out string? owner)||owner.Equals(path,StringComparison.OrdinalIgnoreCase)||!File.Exists(owner)){owners[source]=path;return false;}
+        else if(!owners.TryGetValue(source,out string? owner)||owner.Equals(path,SafeFiles.PathComparison)||!File.Exists(owner)){owners[source]=path;return false;}
         bool available=File.Exists(source);string original=record.PendingAttachmentSource.Length>0?record.PendingAttachmentSource:record.Attachment;
         string directory=Path.GetDirectoryName(path)!,extension=Path.GetExtension(source),stem=Path.GetFileNameWithoutExtension(source)+" - copy "+Guid.NewGuid().ToString("N")[..8];
         for(int suffix=0;suffix<10000;suffix++)

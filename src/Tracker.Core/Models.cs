@@ -67,14 +67,29 @@ public static class JsonIO
 
 public static class SafeFiles
 {
+    internal static StringComparer PathComparer { get; } =
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static StringComparison PathComparison { get; } =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    internal static string RelativePath(string root, string path) =>
+        Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
     public static string Resolve(string directory, string relative)
     {
-        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative)) throw new InvalidDataException("Attachment path must be relative.");
+        if (string.IsNullOrWhiteSpace(relative))
+            throw new InvalidDataException("Attachment path must be relative.");
+        // V3 stores relative paths. Accept Windows separators in a carried-over library.
+        relative = relative.Replace('\\', '/');
+        bool hasDrive = relative.Length >= 2 && char.IsAsciiLetter(relative[0]) && relative[1] == ':';
+        if (Path.IsPathRooted(relative) || hasDrive)
+            throw new InvalidDataException("Attachment path must be relative.");
         string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         string result = Path.GetFullPath(Path.Combine(root, relative));
-        if (!result.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Attachment escapes its metadata folder.");
+        if (!result.StartsWith(root, PathComparison)) throw new InvalidDataException("Attachment escapes its metadata folder.");
         return result;
     }
-    public static string Name(string text) => string.Concat(text.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim().TrimEnd('.');
+    // Apply the Windows filename restrictions to new names on all desktop platforms.
+    public static string Name(string text) =>
+        string.Concat(text.Select(c => c < ' ' || "<>:\"/\\|?*".Contains(c) ? '_' : c)).Trim().TrimEnd('.');
 }
 

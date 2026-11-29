@@ -5,7 +5,7 @@ public sealed partial class Library
     sealed class DeleteMove{public DeleteMove(){}public string Original{get;set;}="";public string Staged{get;set;}="";}
     sealed class DeleteOperation{public DeleteOperation(){}public bool Committed{get;set;}public List<DeleteMove> Moves{get;set;}=[];}
     internal const string DeletePending=".tracker-delete-pending";
-    string DeletionLibraryKey=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Root.ToUpperInvariant())))[..24];
+    string DeletionLibraryKey=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(OperatingSystem.IsWindows()?Root.ToUpperInvariant():Root)))[..24];
     internal string DeletionCleanupRoot=>Path.Combine(TrackerTemp.Root,"committed-deletions",DeletionLibraryKey);
     void PruneLocalCleanupFolders()
     {
@@ -37,12 +37,12 @@ public sealed partial class Library
         string localAllowed=Path.GetFullPath(DeletionCleanupRoot)+Path.DirectorySeparatorChar;
         var info=new DirectoryInfo(directory);
         string full=Path.GetFullPath(directory);
-        if((!full.StartsWith(allowed,StringComparison.OrdinalIgnoreCase)&&!full.StartsWith(localAllowed,StringComparison.OrdinalIgnoreCase))||SkipTraversalLink(info.Attributes,info.LinkTarget))throw new IOException("Unsafe deletion staging path.");
+        if((!full.StartsWith(allowed,SafeFiles.PathComparison)&&!full.StartsWith(localAllowed,SafeFiles.PathComparison))||SkipTraversalLink(info.Attributes,info.LinkTarget))throw new IOException("Unsafe deletion staging path.");
         if(Directory.EnumerateDirectories(directory).Any())throw new IOException("Unexpected subfolder in deletion staging; files were retained for review.");
         // Keep the authoritative journal until every staged file and backup is gone.
         // Dropbox/antivirus may lock one file after earlier files were removed.
         string manifest=Path.Combine(directory,"operation.json");
-        foreach(string file in Directory.EnumerateFiles(directory).Where(file=>!file.Equals(manifest,StringComparison.OrdinalIgnoreCase)))RemoveStagedFile(file);
+        foreach(string file in Directory.EnumerateFiles(directory).Where(file=>!file.Equals(manifest,SafeFiles.PathComparison)))RemoveStagedFile(file);
         RemoveStagedFile(manifest);
         RetryDelete(()=>Directory.Delete(directory,false));
     }
@@ -105,7 +105,7 @@ public sealed partial class Library
                 if(operation.Committed)
                 {
                     try{FinishCommittedDeletion(directory);}
-                    catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Issues.Add("Deletion cleanup pending: records are deleted; Windows or a sync application is still using staged files. Tracker retries during Refresh and background checks: "+directory+": "+ex.Message);}
+                    catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Issues.Add("Deletion cleanup pending: records are deleted; The operating system or a sync application is still using staged files. Tracker retries during Refresh and background checks: "+directory+": "+ex.Message);}
                 }
                 else RollBackDeletion(directory,operation);
             }
@@ -117,7 +117,7 @@ public sealed partial class Library
     {
         if(!permanent)throw new InvalidOperationException("New deletions permanently remove metadata and attachments; records are no longer hidden in Tracker trash.");
         if(selected.Count==0)return;Refresh();
-        string Identity(Record record)=>record.MetadataPath.ToUpperInvariant()+"|"+record.Id;
+        string Identity(Record record)=>(OperatingSystem.IsWindows()?record.MetadataPath.ToUpperInvariant():record.MetadataPath)+"|"+record.Id;
         var wanted=selected.Select(Identity).ToHashSet(StringComparer.Ordinal);var all=new List<Record>();
         foreach(string category in Categories)
         {
@@ -125,16 +125,16 @@ public sealed partial class Library
             foreach(string path in EnumerateLibraryFiles(folder,default).Where(path=>path.EndsWith(".tracker.json",StringComparison.OrdinalIgnoreCase)))all.AddRange(ReadMetadata(path).Records.Where(record=>!record.PermanentlyDeleted));
         }
         var current=all.Where(record=>wanted.Contains(Identity(record))).ToArray();if(current.Length!=wanted.Count)throw new IOException("A selected record changed or disappeared. Refresh and try again.");
-        var shared=current.FirstOrDefault(record=>all.Any(other=>!wanted.Contains(Identity(other))&&other.AttachmentPath.Equals(record.AttachmentPath,StringComparison.OrdinalIgnoreCase)));
+        var shared=current.FirstOrDefault(record=>all.Any(other=>!wanted.Contains(Identity(other))&&other.AttachmentPath.Equals(record.AttachmentPath,SafeFiles.PathComparison)));
         if(shared!=null)throw new IOException("Deletion stopped: this attachment still has more than one owner. Resolve its indexing issue, then retry: "+shared.AttachmentPath);
-        var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths=new HashSet<string>(SafeFiles.PathComparer);
         foreach(var record in current)
         {
             paths.Add(record.MetadataPath);paths.Add(record.MetadataPath+".bak");paths.Add(record.AttachmentPath);
         }
         var operation=new DeleteOperation();foreach(string path in paths.Where(File.Exists))
         {
-            for(string? parent=Path.GetDirectoryName(path);parent!=null&&!parent.Equals(Root,StringComparison.OrdinalIgnoreCase);parent=Path.GetDirectoryName(parent)){var info=new DirectoryInfo(parent);if(SkipTraversalLink(info.Attributes,info.LinkTarget))throw new IOException("Import an independent attachment copy before deleting files through a linked folder: "+path);}
+            for(string? parent=Path.GetDirectoryName(path);parent!=null&&!parent.Equals(Root,SafeFiles.PathComparison);parent=Path.GetDirectoryName(parent)){var info=new DirectoryInfo(parent);if(SkipTraversalLink(info.Attributes,info.LinkTarget))throw new IOException("Import an independent attachment copy before deleting files through a linked folder: "+path);}
             operation.Moves.Add(new(){Original=Relative(path),Staged=operation.Moves.Count.ToString("D6")+".data"});
         }
         string pendingRoot=Path.Combine(Root,DeletePending);var pendingInfo=new DirectoryInfo(pendingRoot);if(pendingInfo.Exists&&SkipTraversalLink(pendingInfo.Attributes,pendingInfo.LinkTarget))throw new IOException("Deletion staging must be a normal folder inside the library.");

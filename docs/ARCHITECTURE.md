@@ -1,6 +1,6 @@
 # Architecture and data guide
 
-Tracker V3 is a C# WinForms desktop application targeting `net9.0-windows`. The release is self-contained x64. It calls Windows SQLite (`winsqlite3.dll`) and recording APIs (`winmm.dll`); PdfPig is bundled. No OCX or server is used.
+The Tracker desktop application uses Windows Forms and targets `net10.0-windows`. It references `Tracker.Core`, a `net10.0` library with the library engine, embedded SQLite and PdfPig. The core runs on Windows, macOS and Linux. The self-contained Windows x64 application owns the desktop interface and calls `winmm.dll` for audio recording.
 
 ## Authoritative data
 
@@ -20,6 +20,8 @@ The bracket notation above denotes separate attachment and metadata files, not l
 
 Record metadata version 1 has a `Records` array with one current record. Stable `Id` and relative `Attachment` are essential. Date is the addition folder date; Year is publication year. `AddedVia` is Single/Bulk for new additions or Unknown when unspecified. Multi-record JSON keeps its final array entry. Backups are `*.json.bak`, not separate active records. Unknown custom root properties are retained as inert JSON.
 
+The same V3 library directories, JSON versions and index schema are used by the shared core. Existing V3 libraries can be opened directly.
+
 The tree uses `Version`, `Roots` and nodes with `Id`, `Title`, `Expanded`, `KeywordsExpanded`, `Keywords`, `Children`. Folder paths organize navigation; a selected branch uses its own keyword rows, not inherited ancestor rules. The separate old `map.txt`/`expansion.txt` tree importer remains available when a JSON map is absent.
 
 ## Search and views
@@ -38,11 +40,13 @@ Normal deletion permanently removes metadata, backup and owned attachment. `.tra
 
 ## Temporary files and privacy
 
-Owned leased sessions under `%TEMP%/TrackerV3` hold recordings and staging. The same-volume rule may require a destination-side fallback. SQLite transaction files and uncommitted recovery journals stay beside library data; a separate `%TEMP%/.net` runtime cache may remain. Cleanup is scoped to Tracker-owned sessions and protects active instances. Cloud synchronization is supported for moving a closed collection, not simultaneous multi-user database writes.
+Owned leased sessions under the system temporary directory's `TrackerV3` folder hold recordings. Windows also uses that directory for same-drive staging when available. On macOS and Linux, the engine stages attachment and JSON writes beside their destinations to keep each replacement on one filesystem. SQLite transaction files and uncommitted recovery journals stay beside library data; a separate `%TEMP%/.net` runtime cache may remain. Cleanup is scoped to Tracker-owned sessions and protects active instances. Cloud synchronization is supported for moving a closed collection, not simultaneous multi-user database writes.
 
 No external metadata/autofill service is used. Launching an attachment delegates to its Windows file association, which can have its own behavior. See the [manual](Tracker-V3-User-Manual.pdf) for recovery and user procedures.
 
 ## Source components
+
+`src/Tracker.Core/` contains the library engine and storage code. `src/Tracker/` contains WinForms and Windows integrations. `src/Tracker.Core.Tests/` exercises the library engine across operating systems.
 
 | Area | Main files | Responsibility |
 |---|---|---|

@@ -17,7 +17,7 @@ internal sealed class ImportDraft
 
 internal sealed class DocumentImportSession(string category,string addedVia="Bulk")
 {
-    readonly Dictionary<string,ImportDraft> drafts=new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string,ImportDraft> drafts=new(SafeFiles.PathComparer);
     public IEnumerable<ImportDraft> Entries=>drafts.Values;
     public ImportDraft Get(string path)
     {

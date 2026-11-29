@@ -18,7 +18,7 @@ internal static class ImportLocations
         if(!Directory.Exists(folder))return;
         var path=Path.Combine(root,Filename);Dictionary<string,string> saved=[];
         if(File.Exists(path))saved=JsonIO.Read<Dictionary<string,string>>(path);
-        string location=Path.GetRelativePath(root,folder).Replace('\\','/');if(saved.GetValueOrDefault(category)==location)return;
+        string location=SafeFiles.RelativePath(root,folder);if(saved.GetValueOrDefault(category)==location)return;
         saved[category]=location;JsonIO.Write(path,saved);
     }
 }

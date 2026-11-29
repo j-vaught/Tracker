@@ -43,7 +43,7 @@ internal static class LibraryLocation
     public static void Remember(string applicationFolder,string libraryRoot)
     {
         string relative=Path.GetRelativePath(applicationFolder,libraryRoot);
-        var saved=ReadSettings(applicationFolder);saved.Library=Path.IsPathRooted(relative)?Path.GetFullPath(libraryRoot):relative.Replace('\\','/');JsonIO.Write(SettingsPath(applicationFolder),saved);
+        var saved=ReadSettings(applicationFolder);saved.Library=Path.IsPathRooted(relative)?Path.GetFullPath(libraryRoot):relative.Replace(Path.DirectorySeparatorChar,'/');JsonIO.Write(SettingsPath(applicationFolder),saved);
     }
     public static string CreateDefault(string applicationFolder)
     {

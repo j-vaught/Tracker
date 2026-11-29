@@ -1,4 +1,4 @@
-name: Windows portable build
+name: Core checks and Windows portable build
 on:
   push:
   pull_request:
@@ -6,20 +6,44 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  core-check:
+    name: Core check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run headless core checks
+        run: dotnet run --project src/Tracker.Core.Tests -c Release -- example-library
+
+  windows-portable-build:
+    name: Windows portable build for manual validation
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
       - name: Publish portable x64
         shell: pwsh
         run: ./src/scripts/Build-Release.ps1
-      - name: Upload build artifact
+      - name: Verify distributable notices
+        shell: pwsh
+        run: |
+          $required = @('Tracker.exe', 'README.txt', 'LICENSE.txt', 'NOTICE.txt', 'THIRD_PARTY_NOTICES.md')
+          foreach ($name in $required) {
+            if (!(Test-Path -LiteralPath "dist/win-x64/$name")) { throw "Missing distributable file: $name" }
+          }
+          if (!(Test-Path -LiteralPath 'dist/win-x64/licenses')) { throw 'Bundled dependency licenses are missing.' }
+      - name: Upload Windows package for manual validation
         uses: actions/upload-artifact@v4
         with:
-          name: Tracker-V3-win-x64-build
+          name: Tracker-V3-win-x64-manual-validation
           path: dist/win-x64/
           if-no-files-found: error
-# GUI/microphone checks are run separately on an interactive Windows desktop.
+# GUI and microphone checks remain for an interactive Windows desktop.
