@@ -96,7 +96,7 @@ try {
 APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 exec "$APP_DIR/Tracker.Desktop" "$@"
 '@
-        [IO.File]::WriteAllText((Join-Path $OutputDirectory 'Tracker'), $launcher, [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $OutputDirectory 'Tracker'), $launcher.Replace("`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
         & chmod +x (Join-Path $OutputDirectory 'Tracker') (Join-Path $OutputDirectory $appName)
         if ($LASTEXITCODE -ne 0) { throw 'Could not mark the Linux app executable.' }
         [IO.File]::WriteAllText((Join-Path $OutputDirectory 'README.txt'), "Run ./Tracker to start Tracker.`n", [Text.UTF8Encoding]::new($false))

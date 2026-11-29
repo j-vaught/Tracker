@@ -113,6 +113,15 @@ internal sealed class ActiveFoldersPane : UserControl
 
     internal bool SavePendingChanges() => SaveMap();
 
+    internal string? SelectedPath()
+    {
+        if (!documentMode || selected is not { } tag) return null;
+        var names = new Stack<string>();
+        for (FolderNode? node = tag.Folder; node is not null; node = ParentOf(node))
+            names.Push(node.Title);
+        return string.Join(" / ", names);
+    }
+
     internal void SetDocumentMode(bool active)
     {
         documentMode = active;

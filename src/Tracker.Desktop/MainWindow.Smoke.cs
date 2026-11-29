@@ -40,6 +40,8 @@ internal sealed partial class MainWindow
                 presented.Any(row => row.Title == "Practical MIMO Receivers") &&
                 presented.Any(row => row.Title == "Reliable Wireless Networks"),
                 "Selecting an Active Folder applies its two expected V3 results");
+            Verify(activeScope.IsVisible && activeScope.Text!.Contains("Wireless systems", StringComparison.Ordinal) &&
+                resultCount.Text == "2 of 8 records", "The scope and count explain which Active Folder rules limited the results");
             if (captureDirectory is not null) await CaptureAsync(this, captureDirectory, "After - Active Folder.png");
             var selected = presented.First(row => row.Title == "Practical MIMO Receivers");
             using (var library = new Library(root))

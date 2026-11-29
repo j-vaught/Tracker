@@ -153,6 +153,7 @@ internal sealed partial class MainWindow
         string currentCategory = category;
         string text = filter.Text ?? "";
         string[]? folderRules = currentCategory == "documents" ? folders.SelectedRules?.ToArray() : null;
+        string? folderPath = folderRules is null ? null : folders.SelectedPath();
         string[] searchRules = KeywordRules.SearchRows(text);
         lastStatusUpdate = default;
         try
@@ -161,7 +162,7 @@ internal sealed partial class MainWindow
             {
                 IReadOnlyList<string>? rules = folderRules ?? (searchRules.Length == 0 ? null : searchRules);
                 string[]? extra = folderRules is not null && searchRules.Length > 0 ? searchRules : null;
-                return library.Search(currentCategory, rules: rules, extraRules: extra, progress: progress =>
+                var rows = library.Search(currentCategory, rules: rules, extraRules: extra, progress: progress =>
                 {
                     request.Token.ThrowIfCancellationRequested();
                     Dispatcher.UIThread.Post(() =>
@@ -172,11 +173,12 @@ internal sealed partial class MainWindow
                         status.Text = progress.Total > 0 ? $"{progress.Stage} · {progress.Percent}%" : progress.Stage;
                     }, DispatcherPriority.Background);
                 }).Select(record => (record, issue: library.IssueFor(record)?.Summary ?? "")).ToArray();
+                return (Rows: rows, Total: library.Counts().GetValueOrDefault(currentCategory));
             }, request.Token);
 
             if (searchCancellation != request || workspace != source || request.IsCancellationRequested) return;
             selectedRows.TryGetValue(currentCategory, out var previouslySelected);
-            var items = matches.Select(entry => new ResultRow(entry.record, entry.issue, checkedRecords.Contains(RowKey(entry.record)))).ToArray();
+            var items = matches.Rows.Select(entry => new ResultRow(entry.record, entry.issue, checkedRecords.Contains(RowKey(entry.record)))).ToArray();
             presented = items;
             results.ItemsSource = items;
             var returnTo = items.FirstOrDefault(item => RowKey(item.Record) == previouslySelected);
@@ -185,7 +187,13 @@ internal sealed partial class MainWindow
                 results.SelectedItem = returnTo;
                 results.ScrollIntoView(returnTo, null);
             }
-            resultCount.Text = items.Length == 1 ? "1 record" : $"{items.Length:N0} records";
+            string grammar = KeywordRules.Describe(folderRules ?? []);
+            activeScope.Text = folderPath is null ? "" :
+                folderPath + "  ·  " + (grammar.Length == 0 ? "No keyword rules" : grammar);
+            activeScope.IsVisible = folderPath is not null;
+            resultCount.Text = items.Length == matches.Total
+                ? (items.Length == 1 ? "1 record" : $"{items.Length:N0} records")
+                : $"{items.Length:N0} of {matches.Total:N0} records";
             status.Text = libraryIssues.Count == 0 ? "Library ready" : $"{libraryIssues.Count:N0} library issues";
             UpdateActions();
         }

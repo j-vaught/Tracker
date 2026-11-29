@@ -30,6 +30,7 @@ internal sealed partial class MainWindow : Window
     static readonly string[] CategoryLabels = ["Documents", "Chronicles", "Cabinets"];
     readonly TextBlock location = new() { Text = "Choose a library to get started.", FontWeight = FontWeight.SemiBold, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock status = new() { Text = "No library open", TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock activeScope = new() { IsVisible = false, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock resultCount = new() { Text = "0 records", VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock detailTitle = new() { FontSize = 19, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     readonly SelectableTextBlock detail = new() { TextWrapping = TextWrapping.Wrap };
@@ -114,6 +115,7 @@ internal sealed partial class MainWindow : Window
         DesktopDialogs.Label(detail, "Selected record metadata", "RecordMetadata");
         DesktopDialogs.Label(status, "Library status", "LibraryStatus");
         DesktopDialogs.Label(resultCount, "Result count", "ResultCount");
+        DesktopDialogs.Label(activeScope, "Active Folder scope", "ActiveFolderScope");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(resultCount, AutomationLiveSetting.Polite);
         ToolTip.SetTip(filter, KeywordRules.SearchHint);
@@ -190,7 +192,7 @@ internal sealed partial class MainWindow : Window
         Grid.SetRow(rowActions, 2);
 
         var resultsArea = new Grid { RowDefinitions = new RowDefinitions("Auto,*,6,200"), RowSpacing = 8 };
-        resultsArea.Children.Add(searchBar);
+        resultsArea.Children.Add(new StackPanel { Spacing = 5, Children = { searchBar, activeScope } });
         resultsArea.Children.Add(results);
         Grid.SetRow(results, 1);
         var rowSplitter = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, HorizontalAlignment = HorizontalAlignment.Stretch };

@@ -85,7 +85,7 @@ jobs:
         if: matrix.smoke
         shell: pwsh
         run: |
-          $root = "dist/${{ matrix.rid }}"
+          $root = (Resolve-Path "dist/${{ matrix.rid }}").Path
           $library = (Resolve-Path 'example-library').Path
           if ('${{ matrix.rid }}'.StartsWith('osx-')) {
             & "$root/Tracker.app/Contents/MacOS/Tracker.Desktop" --smoke-test $library
