@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
         try
         {
             await OpenLibraryAsync(root);
-            Verify(workspace is not null && presented.Count == 8, "Opened the existing V3 library with its eight documents");
+            await WaitForAsync(() => workspace is not null && presented.Count == 8, "Opened the existing V3 library with its eight documents");
             Verify(AutomationProperties.GetName(filter) == "Filter records" &&
                 AutomationProperties.GetName(results) == "Library records",
                 "The primary search and results have semantic accessibility names");

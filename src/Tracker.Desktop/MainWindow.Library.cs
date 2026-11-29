@@ -147,6 +147,7 @@ internal sealed partial class MainWindow
     {
         var source = workspace;
         if (source is null) return;
+        searchTimer.Stop();
         searchCancellation?.Cancel();
         using var request = new CancellationTokenSource();
         searchCancellation = request;
@@ -197,6 +198,7 @@ internal sealed partial class MainWindow
             status.Text = libraryIssues.Count == 0 ? "Library ready" : $"{libraryIssues.Count:N0} library issues";
             UpdateActions();
         }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         finally
         {
             if (searchCancellation == request) searchCancellation = null;

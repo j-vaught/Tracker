@@ -310,7 +310,9 @@ internal sealed partial class MainWindow : Window
     void ChangeCategory()
     {
         if (changingView || categories.SelectedIndex < 0) return;
-        category = Library.Categories[categories.SelectedIndex];
+        string selectedCategory = Library.Categories[categories.SelectedIndex];
+        if (selectedCategory == category) return;
+        category = selectedCategory;
         viewState.Category = category;
         changingView = true;
         filter.Text = viewState.Searches.GetValueOrDefault(category, "");

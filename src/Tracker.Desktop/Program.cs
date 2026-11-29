@@ -55,6 +55,7 @@ internal static class Program
             Directory.CreateDirectory(SettingsRoot);
             return AppBuilder.Configure<DesktopApp>()
                 .UsePlatformDetect()
+                .With(new AvaloniaNativePlatformOptions { OverlayPopups = true })
                 .LogToTrace()
                 .StartWithClassicDesktopLifetime([], ShutdownMode.OnMainWindowClose);
         }
@@ -100,7 +101,6 @@ internal sealed class DesktopApp : Application
         {
             "DataGridRowSelectedBackgroundBrush", "DataGridRowSelectedHoveredBackgroundBrush",
             "DataGridRowSelectedUnfocusedBackgroundBrush", "DataGridRowSelectedHoveredUnfocusedBackgroundBrush",
-            "ListItemBackgroundSelected", "ListItemBackgroundSelectedPointerOver", "ListItemBackgroundSelectedPressed",
             "TreeViewItemBackgroundSelected", "TreeViewItemBackgroundSelectedPointerOver", "TreeViewItemBackgroundSelectedPressed"
         })
             Resources[key] = DesktopPalette.AccentTint;
@@ -110,7 +110,6 @@ internal sealed class DesktopApp : Application
             "DataGridRowSelectedUnfocusedBackgroundOpacity", "DataGridRowSelectedHoveredUnfocusedBackgroundOpacity"
         })
             Resources[key] = 1d;
-        Resources["TextControlPlaceholderForeground"] = DesktopPalette.Muted;
         var gridTheme = new Uri("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml");
         Styles.Add(new StyleInclude(gridTheme) { Source = gridTheme });
     }
