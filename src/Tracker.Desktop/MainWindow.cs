@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
@@ -28,21 +29,32 @@ internal sealed partial class MainWindow : Window
     }
 
     static readonly string[] CategoryLabels = ["Documents", "Chronicles", "Cabinets"];
-    readonly TextBlock location = new() { Text = "Choose a library to get started.", FontWeight = FontWeight.SemiBold, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock location = new() { Text = "Library", FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 150 };
     readonly TextBlock status = new() { Text = "No library open", TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock activeScope = new() { IsVisible = false, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock resultCount = new() { Text = "0 records", VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock detailTitle = new() { FontSize = 19, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock detailTitle = new() { FontSize = 23, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    readonly StackPanel recordFields = new() { Spacing = 12 };
+    readonly TextBlock recordStatus = new() { FontWeight = FontWeight.SemiBold };
+    readonly TextBlock detailCaption = new() { Text = "Details and keywords", FontWeight = FontWeight.SemiBold };
+    readonly TextBlock selectionCount = new() { VerticalAlignment = VerticalAlignment.Center };
+    readonly Border selectionBar = new();
+    readonly Border noLibrary = new();
+    readonly Grid workbench = new();
     readonly SelectableTextBlock detail = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBox filter = new() { PlaceholderText = "Search title, author, venue, or details", MinWidth = 160 };
-    readonly ComboBox categories = new() { ItemsSource = CategoryLabels, SelectedIndex = 0, MinWidth = 135, VerticalAlignment = VerticalAlignment.Center };
+    readonly TabStrip categories = new() { ItemsSource = CategoryLabels, SelectedIndex = 0 };
     readonly DataGrid results = new()
     {
         AutoGenerateColumns = false,
         IsReadOnly = false,
         GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
         SelectionMode = DataGridSelectionMode.Single,
-        RowHeight = 33
+        RowHeight = 40,
+        ColumnHeaderHeight = 39,
+        HorizontalGridLinesBrush = DesktopPalette.Border,
+        Background = DesktopPalette.Surface,
+        RowBackground = DesktopPalette.Surface
     };
     readonly ActiveFoldersPane folders = new();
     readonly Button editRecord;
@@ -50,13 +62,13 @@ internal sealed partial class MainWindow : Window
     readonly Button exportChecked;
     readonly Button deleteChecked;
     readonly Button newDocument;
-    readonly Button newCabinet;
-    readonly Button addNote;
-    readonly Button newChronicle;
-    readonly Button recordAudio;
-    readonly Button showRoot;
+    readonly MenuItem newCabinet;
+    readonly MenuItem addNote;
+    readonly MenuItem newChronicle;
+    readonly MenuItem recordAudio;
+    readonly MenuItem showRoot;
     readonly Button refresh;
-    readonly Button issuesButton;
+    readonly MenuItem issuesButton;
     readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     readonly DispatcherTimer reconcileTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly HashSet<string> checkedRecords = new(SafeFiles.PathComparer);
@@ -82,26 +94,28 @@ internal sealed partial class MainWindow : Window
     internal MainWindow()
     {
         Title = "Tracker";
-        Width = 1290;
-        Height = 810;
-        MinWidth = 730;
+        Width = 1350;
+        Height = 850;
+        MinWidth = 780;
+        Background = DesktopPalette.Canvas;
+        Foreground = DesktopPalette.Ink;
         MinHeight = 525;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         using var icon = AssetLoader.Open(new Uri("avares://Tracker.Desktop/Assets/Tracker.png"));
         Icon = new WindowIcon(icon);
 
-        var openLibrary = Action("Open library", "OpenLibrary", PickLibraryAsync);
-        var createLibrary = Action("New library", "NewLibrary", NewLibraryAsync);
-        showRoot = Action("Show library folder", "ShowLibraryFolder", ShowLibraryFolderAsync);
-        var settings = Action("Settings", "Settings", SettingsAsync);
-        var help = Action("Help", "Help", () => new HelpWindow().ShowDialog(this));
-        newDocument = Action("New document", "NewDocument", () => ImportAsync("documents"));
-        newCabinet = Action("New cabinet", "NewCabinet", () => ImportAsync("cabinets"));
-        addNote = Action("New note", "NewNote", () => AddNoteAsync("documents"));
-        newChronicle = Action("New chronicle", "NewChronicle", () => AddNoteAsync("chronicles"));
-        recordAudio = Action("New recording", "NewRecording", RecordAsync);
-        refresh = Action("Refresh", "Refresh", async () => await RefreshAsync());
-        issuesButton = Action("Issues", "Issues", IssuesAsync);
+        var openLibrary = MenuAction("Open library…", "OpenLibrary", PickLibraryAsync);
+        var createLibrary = MenuAction("New library…", "NewLibrary", NewLibraryAsync);
+        showRoot = MenuAction("Show library folder", "ShowLibraryFolder", ShowLibraryFolderAsync);
+        var settings = MenuAction("Settings", "Settings", SettingsAsync);
+        var help = MenuAction("Help", "Help", HelpAsync);
+        newDocument = Action("Add document", "NewDocument", () => ImportAsync("documents"));
+        newCabinet = MenuAction("Cabinet file", "NewCabinet", () => ImportAsync("cabinets"));
+        addNote = MenuAction("Note", "NewNote", () => AddNoteAsync("documents"));
+        newChronicle = MenuAction("Chronicle", "NewChronicle", () => AddNoteAsync("chronicles"));
+        recordAudio = MenuAction("Audio recording", "NewRecording", RecordAsync);
+        refresh = Action("Refresh", "Refresh", () => RefreshAsync());
+        issuesButton = MenuAction("Library issues", "Issues", IssuesAsync);
         openAttachment = Action("Open attachment", "OpenAttachment", OpenAttachmentAsync);
         editRecord = Action("Edit details", "EditRecord", EditAsync);
         exportChecked = Action("Export checked", "ExportChecked", ExportAsync);
@@ -167,59 +181,10 @@ internal sealed partial class MainWindow : Window
         };
         reconcileTimer.Start();
 
-        var libraryBar = ButtonBar(openLibrary, createLibrary, showRoot, settings, help);
-        var documentBar = ButtonBar(newDocument, newCabinet, addNote, newChronicle, recordAudio, refresh, issuesButton);
-        var toolbar = new StackPanel
-        {
-            Spacing = 9,
-            Children = { location, libraryBar, documentBar }
-        };
-
-        var searchBar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 9 };
-        searchBar.Children.Add(categories);
-        searchBar.Children.Add(filter);
-        Grid.SetColumn(filter, 1);
-        searchBar.Children.Add(resultCount);
-        Grid.SetColumn(resultCount, 2);
-
-        var metadata = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 8 };
-        metadata.Children.Add(detailTitle);
-        var scrollDetails = new ScrollViewer { Content = detail };
-        metadata.Children.Add(scrollDetails);
-        Grid.SetRow(scrollDetails, 1);
-        var rowActions = ButtonBar(openAttachment, editRecord, exportChecked, deleteChecked);
-        metadata.Children.Add(rowActions);
-        Grid.SetRow(rowActions, 2);
-
-        var resultsArea = new Grid { RowDefinitions = new RowDefinitions("Auto,*,6,200"), RowSpacing = 8 };
-        resultsArea.Children.Add(new StackPanel { Spacing = 5, Children = { searchBar, activeScope } });
-        resultsArea.Children.Add(results);
-        Grid.SetRow(results, 1);
-        var rowSplitter = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, HorizontalAlignment = HorizontalAlignment.Stretch };
-        resultsArea.Children.Add(rowSplitter);
-        Grid.SetRow(rowSplitter, 2);
-        resultsArea.Children.Add(metadata);
-        Grid.SetRow(metadata, 3);
-
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("285,6,*"), ColumnSpacing = 8 };
-        body.ColumnDefinitions[0].MinWidth = 200;
-        body.Children.Add(folders);
-        var columnSplitter = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, VerticalAlignment = VerticalAlignment.Stretch };
-        body.Children.Add(columnSplitter);
-        Grid.SetColumn(columnSplitter, 1);
-        body.Children.Add(resultsArea);
-        Grid.SetColumn(resultsArea, 2);
-
-        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 12, Margin = new Thickness(16, 14) };
-        layout.Children.Add(toolbar);
-        layout.Children.Add(body);
-        Grid.SetRow(body, 1);
-        layout.Children.Add(status);
-        Grid.SetRow(status, 2);
-        Content = layout;
+        Content = BuildWorkspace(openLibrary, createLibrary, settings, help);
         AttachDropTarget(results);
-        AttachDropTarget(body);
-        AddShortcuts(openLibrary, createLibrary, newDocument, editRecord, refresh, settings, help);
+        AttachDropTarget(workbench);
+        AddShortcuts();
         Closing += async (_, args) =>
         {
             if (acceptingClose) return;
@@ -243,25 +208,18 @@ internal sealed partial class MainWindow : Window
 
     Button Action(string label, string id, Func<Task> action)
     {
-        var button = new Button { Content = label, MinHeight = 32, CornerRadius = new CornerRadius(0), Margin = new Thickness(0, 0, 6, 3) };
+        var button = new Button { Content = label, MinHeight = 36, Padding = new Thickness(13, 7), CornerRadius = new CornerRadius(0) };
         DesktopDialogs.Label(button, label, id);
         button.Click += async (_, _) => await GuardAsync(action);
         return button;
-    }
-
-    static WrapPanel ButtonBar(params Button[] buttons)
-    {
-        var panel = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var button in buttons) panel.Children.Add(button);
-        return panel;
     }
 
     void AddResultColumns()
     {
         results.Columns.Add(new DataGridTemplateColumn
         {
-            Header = "Check",
-            Width = new DataGridLength(76),
+            Header = "",
+            Width = new DataGridLength(48),
             IsReadOnly = true,
             CellTemplate = new FuncDataTemplate<ResultRow>((row, _) =>
             {
@@ -278,52 +236,69 @@ internal sealed partial class MainWindow : Window
                 return check;
             })
         });
-        Column("Title", nameof(ResultRow.Title), new DataGridLength(2.8, DataGridLengthUnitType.Star), 239);
-        Column("Author", nameof(ResultRow.Author), new DataGridLength(1.45, DataGridLengthUnitType.Star), 100);
-        Column("Year", nameof(ResultRow.Year), new DataGridLength(68), 68);
-        Column("Venue", nameof(ResultRow.Venue), new DataGridLength(1.15, DataGridLengthUnitType.Star), 89);
-        Column("Added", nameof(ResultRow.Date), new DataGridLength(94), 80);
-        Column("Review", nameof(ResultRow.Review), new DataGridLength(100), 80);
-        Column("Score", nameof(ResultRow.Score), new DataGridLength(74), 74);
-        Column("Issue", nameof(ResultRow.Issue), new DataGridLength(121), 75);
+        Column("Title", nameof(ResultRow.Title), new DataGridLength(2.2, DataGridLengthUnitType.Star), 200, emphasize: true);
+        Column("Author", nameof(ResultRow.Author), new DataGridLength(1.25, DataGridLengthUnitType.Star), 131);
+        Column("Year", nameof(ResultRow.Year), new DataGridLength(72), 70);
+        Column("Review", nameof(ResultRow.Review), new DataGridLength(105), 96);
+        Column("Venue", nameof(ResultRow.Venue), new DataGridLength(165), 120, visible: false);
+        Column("Added", nameof(ResultRow.Date), new DataGridLength(101), 86, visible: false);
+        Column("Score", nameof(ResultRow.Score), new DataGridLength(74), 74, visible: false);
+        Column("Issue", nameof(ResultRow.Issue), new DataGridLength(145), 120, visible: false);
     }
 
-    void Column(string title, string property, DataGridLength width, double minimum)
+    void Column(string title, string property, DataGridLength width, double minimum, bool visible = true, bool emphasize = false)
     {
         results.Columns.Add(new DataGridTextColumn
         {
-            Header = title, Binding = new Binding(property), Width = width, MinWidth = minimum, IsReadOnly = true
+            Header = title, Binding = new Binding(property), Width = width, MinWidth = minimum, IsReadOnly = true, IsVisible = visible,
+            FontWeight = emphasize ? FontWeight.SemiBold : FontWeight.Normal
         });
     }
 
-    void AddShortcuts(Button openLibrary, Button createLibrary, Button newItem, Button edit, Button refreshButton, Button settings, Button help)
+    void AddShortcuts()
     {
         KeyModifiers primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        KeyDown += (_, e) =>
+        KeyDown += async (_, e) =>
         {
-            Button? command = null;
+            Func<Task>? command = null;
             if (e.KeyModifiers == primary)
             {
-                command = e.Key switch { Key.O => openLibrary, Key.N => newItem, Key.OemComma => settings, _ => null };
-                if (e.Key == Key.F)
+                if (e.Key == Key.F && filter.IsEnabled)
                 {
                     filter.Focus();
                     filter.SelectAll();
                     e.Handled = true;
                     return;
                 }
+
+                command = e.Key switch
+                {
+                    Key.O => PickLibraryAsync,
+                    Key.N when newDocument.IsEnabled => () => ImportAsync("documents"),
+                    Key.OemComma => SettingsAsync,
+                    _ => null
+                };
             }
             else if (e.KeyModifiers == (primary | KeyModifiers.Shift) && e.Key == Key.L)
-                command = createLibrary;
+                command = NewLibraryAsync;
             else if (e.KeyModifiers == KeyModifiers.None)
-                command = e.Key switch { Key.F2 => edit, Key.F5 => refreshButton, Key.F1 => help, _ => null };
-            if (command?.IsEnabled == true)
             {
-                command.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                e.Handled = true;
+                command = e.Key switch
+                {
+                    Key.F2 when editRecord.IsEnabled => EditAsync,
+                    Key.F5 when refresh.IsEnabled => () => RefreshAsync(),
+                    Key.F1 => HelpAsync,
+                    _ => null
+                };
             }
+
+            if (command is null) return;
+            e.Handled = true;
+            await GuardAsync(command);
         };
     }
+
+    Task HelpAsync() => new HelpWindow().ShowDialog(this);
 
     void ScheduleSearch()
     {
@@ -347,36 +322,25 @@ internal sealed partial class MainWindow : Window
     void SelectionChanged()
     {
         var item = Selected;
-        detailTitle.Text = item?.Title ?? "Select a record";
-        detail.Text = item is null ? "" : Describe(item.Record);
+        ShowRecord(item);
         if (item is not null)
             selectedRows[category] = RowKey(item.Record);
         UpdateActions();
-    }
-
-    static string Describe(Record record)
-    {
-        var fields = new[]
-        {
-            ("Author", record.Author), ("Venue", record.Venue), ("Year", record.Year),
-            ("Source", record.Source), ("Added", record.Date), ("Review", record.Status),
-            ("Score", record.Score), ("Import", record.AddedVia), ("Attachment", record.Attachment)
-        };
-        string metadata = string.Join("   ·   ", fields.Where(field => !string.IsNullOrWhiteSpace(field.Item2))
-            .Select(field => field.Item1 + "  " + field.Item2));
-        return metadata + (string.IsNullOrWhiteSpace(record.Details) ? "" : Environment.NewLine + Environment.NewLine + record.Details);
     }
 
     void UpdateActions()
     {
         bool ready = workspace is not null && !operationInProgress;
         bool rowAvailable = ready && Selected is not null;
+        workbench.IsVisible = workspace is not null;
+        noLibrary.IsVisible = workspace is null;
         newDocument.IsEnabled = newCabinet.IsEnabled = newChronicle.IsEnabled = addNote.IsEnabled =
             recordAudio.IsEnabled = showRoot.IsEnabled = refresh.IsEnabled = issuesButton.IsEnabled = ready;
         filter.IsEnabled = categories.IsEnabled = ready;
         editRecord.IsEnabled = openAttachment.IsEnabled = rowAvailable;
-        bool anyChecked = ready && presented.Any(row => row.Checked);
-        exportChecked.IsEnabled = deleteChecked.IsEnabled = anyChecked;
+        int count = ready ? presented.Count(row => row.Checked) : 0;
+        selectionCount.Text = count == 1 ? "1 record checked" : $"{count:N0} records checked";
+        selectionBar.IsVisible = exportChecked.IsEnabled = deleteChecked.IsEnabled = count > 0;
     }
 
     async Task GuardAsync(Func<Task> action)

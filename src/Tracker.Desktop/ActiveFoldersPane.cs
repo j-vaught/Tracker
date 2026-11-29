@@ -14,7 +14,7 @@ internal sealed class ActiveFoldersPane : UserControl
     readonly CheckBox includeKeywords = new() { Content = "Include keywords", IsChecked = true, Name = "IncludeKeywords" };
     readonly TreeView tree = new() { Name = "ActiveFoldersTree" };
     readonly Button allDocuments = new() { Content = "All documents", Name = "AllDocuments" };
-    readonly Grid rootPanel = new() { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing = 5, ClipToBounds = true };
+    readonly Grid rootPanel = new() { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,*"), RowSpacing = 7, ClipToBounds = true, Margin = new Thickness(9, 10, 9, 8) };
     readonly List<MenuItem> libraryMenuItems = [];
     FolderMap map = new();
     string? libraryRoot;
@@ -37,10 +37,11 @@ internal sealed class ActiveFoldersPane : UserControl
         AutomationProperties.SetName(includeKeywords, "Include keywords in tree filter");
         AutomationProperties.SetName(tree, "Active Folders");
         AutomationProperties.SetName(allDocuments, "Show all documents");
-        var heading = new TextBlock { Text = "Active Folders", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var heading = new TextBlock { Text = "Active Folders", FontSize = 17, FontWeight = FontWeight.Bold, Foreground = DesktopPalette.Ink, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(heading, 1);
-        var actionsButton = new Button { Content = "Actions ▾", Name = "FolderActions" };
+        var actionsButton = new Button { Content = "⋯", Name = "FolderActions", HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Width = 34, Height = 30, Padding = new Thickness(0), FontSize = 18, BorderBrush = DesktopPalette.Border, BorderThickness = new Thickness(1), Background = DesktopPalette.Surface, Foreground = DesktopPalette.Ink, CornerRadius = new CornerRadius(0) };
         AutomationProperties.SetName(actionsButton, "Active Folders actions menu");
+        ToolTip.SetTip(actionsButton, "Manage, arrange, and save folders");
         var menu = new MenuFlyout();
         AddMenuAction(menu, "Add root branch  ·  Ctrl+Insert", "AddRootBranch", () => AddBranch(false));
         AddMenuAction(menu, "Add child branch  ·  Insert", "AddChildBranch", () => AddBranch(true));
@@ -59,31 +60,55 @@ internal sealed class ActiveFoldersPane : UserControl
         AddMenuAction(menu, $"Save map  ·  {commandModifier}+S", "SaveMap", () => SaveMap());
         AddMenuAction(menu, $"Reload map  ·  {commandModifier}+R", "ReloadMap", ReloadMap);
         actionsButton.Flyout = menu;
-        var headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+        var headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
         headerRow.Children.Add(heading);
         Grid.SetColumn(actionsButton, 1);
         headerRow.Children.Add(actionsButton);
-        var filterRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,30"), ColumnSpacing = 4 };
+        var filterRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,30"), ColumnSpacing = 4 };
+        filter.MinWidth = 0;
+        filter.Height = 34;
+        filter.Padding = new Thickness(9, 5);
+        filter.BorderBrush = DesktopPalette.Border;
+        filter.BorderThickness = new Thickness(1);
+        filter.Background = DesktopPalette.Surface;
+        filter.Foreground = DesktopPalette.Ink;
+        filter.PlaceholderText = "Find folders or keywords";
+        filter.CornerRadius = new CornerRadius(0);
         filterRow.Children.Add(filter);
-        includeKeywords.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(includeKeywords, 1);
-        filterRow.Children.Add(includeKeywords);
-        var clear = new Button { Content = "×", Name = "ClearTreeFilter", Padding = new Thickness(4, 0) };
+        var clear = new Button { Content = "×", Name = "ClearTreeFilter", HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0), Width = 30, Height = 34, BorderBrush = DesktopPalette.Border, BorderThickness = new Thickness(1), Background = DesktopPalette.Surface, Foreground = DesktopPalette.Muted, CornerRadius = new CornerRadius(0) };
         AutomationProperties.SetName(clear, "Clear tree filter");
         clear.Click += (_, _) => ClearFilter();
-        Grid.SetColumn(clear, 2);
+        Grid.SetColumn(clear, 1);
         filterRow.Children.Add(clear);
         allDocuments.HorizontalAlignment = HorizontalAlignment.Stretch;
+        allDocuments.HorizontalContentAlignment = HorizontalAlignment.Left;
+        allDocuments.Height = 36;
+        allDocuments.Padding = new Thickness(10, 5);
+        allDocuments.BorderThickness = new Thickness(1, 1, 1, 1);
+        allDocuments.CornerRadius = new CornerRadius(0);
         allDocuments.Click += (_, _) => { selected = null; hiddenSelection = null; documentMode = false; tree.SelectedItem = null; RaiseSelectionChanged(); };
+        includeKeywords.VerticalAlignment = VerticalAlignment.Center;
+        includeKeywords.Foreground = DesktopPalette.Muted;
+        includeKeywords.FontSize = 12;
+        var treeHeading = new TextBlock { Text = "FOLDER STRUCTURE", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = DesktopPalette.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 3, 0, 0) };
+        AutomationProperties.SetName(treeHeading, "Folder structure");
         rootPanel.Children.Add(headerRow);
         rootPanel.Children.Add(allDocuments);
         Grid.SetRow(allDocuments, 1);
         rootPanel.Children.Add(filterRow);
         Grid.SetRow(filterRow, 2);
+        rootPanel.Children.Add(includeKeywords);
+        Grid.SetRow(includeKeywords, 3);
+        rootPanel.Children.Add(treeHeading);
+        Grid.SetRow(treeHeading, 4);
         tree.VerticalAlignment = VerticalAlignment.Stretch;
         tree.ClipToBounds = true;
+        ScrollViewer.SetHorizontalScrollBarVisibility(tree, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        tree.Background = Brushes.Transparent;
+        tree.Foreground = DesktopPalette.Ink;
+        tree.BorderThickness = new Thickness(0);
         rootPanel.Children.Add(tree);
-        Grid.SetRow(tree, 3);
+        Grid.SetRow(tree, 5);
         Content = rootPanel;
         tree.SelectionChanged += (_, _) =>
         {
@@ -184,7 +209,15 @@ internal sealed class ActiveFoldersPane : UserControl
         flyout.Items.Add(item);
         libraryMenuItems.Add(item);
     }
-    void RaiseSelectionChanged() => SelectionChanged?.Invoke(this, EventArgs.Empty);
+    void RaiseSelectionChanged()
+    {
+        bool allActive = !documentMode || selected is null;
+        allDocuments.Background = allActive ? DesktopPalette.AccentTint : DesktopPalette.Surface;
+        allDocuments.BorderBrush = allActive ? DesktopPalette.Accent : DesktopPalette.Border;
+        allDocuments.Foreground = allActive ? DesktopPalette.Accent : DesktopPalette.Ink;
+        allDocuments.FontWeight = allActive ? FontWeight.SemiBold : FontWeight.Normal;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
     static IEnumerable<TreeViewItem> Flatten(IEnumerable<TreeViewItem> items) => items.SelectMany(item => new[] { item }.Concat(Flatten(item.Items.OfType<TreeViewItem>())));
     static IEnumerable<TreeViewItem> ParentItems(TreeViewItem item) { for (var parent = item.Parent as TreeViewItem; parent != null; parent = parent.Parent as TreeViewItem) yield return parent; }
     static bool Same(FolderTag a, FolderTag b) => a.Folder.Id == b.Folder.Id && a.Kind == b.Kind && (a.Kind != "keyword" || a.Index == b.Index);
@@ -225,8 +258,12 @@ internal sealed class ActiveFoldersPane : UserControl
 
     Control Header(string text, string id, string kind, int index = -1)
     {
-        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Name = "Label_" + id + "_" + kind + "_" + index };
-        AutomationProperties.SetName(label, kind == "keyword" ? "Keyword " + text : text);
+        var label = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Name = "Label_" + id + "_" + kind + "_" + index, Margin = kind == "keyword" ? new Thickness(3, 0, 0, 0) : new Thickness(0) };
+        label.Foreground = kind switch { "group" => DesktopPalette.Muted, "keyword" => DesktopPalette.Muted, _ => DesktopPalette.Ink };
+        label.FontWeight = kind switch { "group" => FontWeight.SemiBold, "branch" => FontWeight.Medium, _ => FontWeight.Normal };
+        label.FontSize = kind == "group" ? 11 : 13;
+        AutomationProperties.SetName(label, kind switch { "keyword" => "Keyword " + text, "group" => "Keyword group", _ => "Folder " + text });
+        ToolTip.SetTip(label, text);
         label.DoubleTapped += (_, _) => { if (kind != "group") StartEdit(id, kind, index); };
         return label;
     }
@@ -278,7 +315,7 @@ internal sealed class ActiveFoldersPane : UserControl
         finally { restoring = false; }
     }
 
-    static Control CloneHeader(TreeViewItem item) => item.Header is TextBlock text ? new TextBlock { Text = text.Text, VerticalAlignment = VerticalAlignment.Center } : new TextBlock { Text = item.Header?.ToString() ?? "" };
+    static Control CloneHeader(TreeViewItem item) => item.Header is TextBlock text ? new TextBlock { Text = text.Text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center } : new TextBlock { Text = item.Header?.ToString() ?? "" };
     void ClearFilter()
     {
         restoring = true;

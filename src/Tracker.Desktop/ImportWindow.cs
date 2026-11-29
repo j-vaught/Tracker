@@ -24,14 +24,17 @@ internal sealed class ImportWindow : Window
     readonly StackPanel dropEditor = new();
     readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBlock progress = new() { TextWrapping = TextWrapping.Wrap };
+    readonly Button addSingleButton = Named(new Button { Content = "Add to library", IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(10) }, "Add selected file to library");
     readonly Button undoButton = Named(new Button { Content = "Undo latest addition", IsEnabled = false }, "Undo latest addition");
     readonly Button cancelButton = Named(new Button { Content = "Close" }, "Close import window or stop the current operation");
     readonly Dictionary<string, TextBox> editors = new(StringComparer.Ordinal);
+    readonly Dictionary<string, ComboBox> choiceEditors = new(StringComparer.Ordinal);
     readonly HashSet<string> dirty = new(StringComparer.Ordinal);
     CancellationTokenSource? operation;
     ImportDraft? activeDraft;
     string lastFolder;
     bool busy;
+    bool updatingLists;
 
     public event EventHandler? LibraryChanged;
 
@@ -54,7 +57,10 @@ internal sealed class ImportWindow : Window
         MinHeight = 580;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Content = BuildLayout();
-        tabs.SelectionChanged += (_, _) => { FlushEditor(); UpdateUndo(); };
+        tabs.SelectionChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, tabs)) ShowCurrentSelection();
+        };
         undoButton.Click += async (_, _) => await UndoAsync();
         cancelButton.Click += (_, _) => { if (busy) operation?.Cancel(); else Close(); };
         DragDrop.SetAllowDrop(this, true);
@@ -65,6 +71,7 @@ internal sealed class ImportWindow : Window
             Queue(dropped, droppedFiles);
             tabs.SelectedIndex = 2;
         }
+        ShowCurrentSelection();
         Closed += (_, _) => operation?.Cancel();
     }
 
@@ -73,48 +80,53 @@ internal sealed class ImportWindow : Window
         tabs.Items.Add(BuildSinglePage());
         tabs.Items.Add(BuildBulkPage());
         tabs.Items.Add(BuildDropPage());
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), Margin = new Thickness(10, 4, 10, 10), ColumnSpacing = 8, RowSpacing = 4 };
+        tabs.Margin = new Thickness(18, 0, 18, 0);
+        tabs.Background = DesktopPalette.Canvas;
+        var heading = new StackPanel { Spacing = 4, Margin = new Thickness(24, 18, 24, 6) };
+        string headingTitle = this.category switch { "cabinets" => "Add a cabinet", "chronicles" => "Add a chronicle", _ => "Add a document" };
+        heading.Children.Add(new TextBlock { Text = headingTitle, FontSize = 24, FontWeight = FontWeight.Bold, Foreground = DesktopPalette.Ink });
+        heading.Children.Add(new TextBlock { Text = "Choose a source, review its metadata, then add it to your library.", Foreground = DesktopPalette.Muted });
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), Margin = new Thickness(20, 8, 20, 14), ColumnSpacing = 8, RowSpacing = 4 };
         footer.Children.Add(status);
         footer.Children.Add(progress);
         Grid.SetRow(progress, 1);
         footer.Children.Add(undoButton);
         Grid.SetColumn(undoButton, 1);
         Grid.SetRowSpan(undoButton, 2);
+        DesktopPalette.Secondary(undoButton);
+        DesktopPalette.Secondary(cancelButton);
         undoButton.Margin = new Thickness(8, 0);
         footer.Children.Add(cancelButton);
         Grid.SetColumn(cancelButton, 2);
         Grid.SetRowSpan(cancelButton, 2);
-        var rootGrid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        var rootGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Background = DesktopPalette.Canvas };
+        rootGrid.Children.Add(heading);
+        Grid.SetRow(tabs, 1);
         rootGrid.Children.Add(tabs);
-        var footerBorder = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(4, 8, 4, 0) };
+        var footerBorder = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = DesktopPalette.Border, Background = DesktopPalette.Surface, Padding = new Thickness(4, 8, 4, 0) };
         rootGrid.Children.Add(footerBorder);
-        Grid.SetRow(footerBorder, 1);
+        Grid.SetRow(footerBorder, 2);
         return rootGrid;
     }
 
     Control BuildSinglePage()
     {
-        var page = new TabItem { Header = "Single" };
-        var layout = TwoPane(singleList, singleEditor);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10) };
-        var browse = Named(new Button { Content = "Choose source file…" }, "Choose source file");
-        var autofill = Named(new Button { Content = "Autofill from PDF" }, "Autofill metadata and text from the selected source file");
-        var add = Named(new Button { Content = "Add to library" }, "Add selected file to library");
+        var page = new TabItem { Header = "Single file" };
+        var browse = Named(new Button { Content = "Choose file…", HorizontalAlignment = HorizontalAlignment.Stretch }, "Choose source file");
         browse.Click += async (_, _) => await BrowseFilesAsync(single, singleList, false);
-        autofill.Click += async (_, _) => await AutofillSingleAsync();
-        add.Click += async (_, _) => await AddSingleAsync();
-        actions.Children.Add(browse);
-        actions.Children.Add(autofill);
-        actions.Children.Add(add);
-        page.Content = PageWithFooter(layout, actions);
-        singleList.SelectionChanged += (_, _) => ShowSelected(single, singleList, singleEditor);
+        addSingleButton.Click += async (_, _) => await AddSingleAsync();
+        DesktopPalette.Secondary(browse);
+        StylePrimary(addSingleButton);
+        var layout = TwoPane(singleList, singleEditor, "Source file", "Review metadata", browse);
+        page.Content = PageWithFooter(layout, addSingleButton);
+        singleList.SelectionChanged += (_, _) => QueueSelectionChanged(0);
         return page;
     }
 
     Control BuildBulkPage()
     {
-        var page = new TabItem { Header = "Bulk" };
-        var layout = TwoPane(bulkList, bulkEditor);
+        var page = new TabItem { Header = "Folder batch" };
+        var layout = TwoPane(bulkList, bulkEditor, "Source queue", "Review metadata");
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemWidth = double.NaN, Margin = new Thickness(10) };
         var chooseFolder = Named(new Button { Content = "Choose source folder…", Margin = new Thickness(3) }, "Choose source folder");
         var chooseFiles = Named(new Button { Content = "Add files…", Margin = new Thickness(3) }, "Add files to bulk queue");
@@ -130,17 +142,22 @@ internal sealed class ImportWindow : Window
         autofill.Click += async (_, _) => await RunBulkAsync(false);
         apply.Click += (_, _) => ApplySharedFields();
         create.Click += async (_, _) => await RunBulkAsync(true);
-        foreach (var button in new[] { chooseFolder, chooseFiles, check, uncheck, autofill, apply, create }) actions.Children.Add(button);
+        foreach (var button in new[] { chooseFolder, chooseFiles, check, uncheck, autofill, apply, create })
+        {
+            DesktopPalette.Secondary(button);
+            actions.Children.Add(button);
+        }
+        StylePrimary(create);
         page.Content = PageWithFooter(layout, actions);
-        bulkList.SelectionChanged += (_, _) => ShowSelected(bulk, bulkList, bulkEditor);
+        bulkList.SelectionChanged += (_, _) => QueueSelectionChanged(1);
         return page;
     }
 
     Control BuildDropPage()
     {
-        var page = new TabItem { Header = "Drop" };
-        var intro = new TextBlock { Text = "Drop files anywhere in this window, or choose files from multiple folders.", Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap };
-        dropList.SelectionChanged += (_, _) => ShowSelected(dropped, dropList, dropEditor);
+        var page = new TabItem { Header = "Drop files" };
+        var intro = new TextBlock { Text = "Drop files anywhere in this window, or choose files from multiple folders.", Margin = new Thickness(12), TextWrapping = TextWrapping.Wrap, Foreground = DesktopPalette.Muted };
+        dropList.SelectionChanged += (_, _) => QueueSelectionChanged(2);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10) };
         var add = Named(new Button { Content = "Choose files…" }, "Choose files for drop queue");
         var autofill = Named(new Button { Content = "Autofill checked" }, "Autofill checked drop files");
@@ -148,13 +165,16 @@ internal sealed class ImportWindow : Window
         add.Click += async (_, _) => await BrowseFilesAsync(dropped, dropList, true);
         autofill.Click += async (_, _) => await RunQueueAsync(dropped, false);
         create.Click += async (_, _) => await RunQueueAsync(dropped, true);
+        DesktopPalette.Secondary(add);
+        DesktopPalette.Secondary(autofill);
+        StylePrimary(create);
         actions.Children.Add(add); actions.Children.Add(autofill); actions.Children.Add(create);
         var dropLayout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         dropLayout.Children.Add(new Border { Child = intro });
-        var split = TwoPane(dropList, dropEditor);
+        var split = TwoPane(dropList, dropEditor, "Drop queue", "Review metadata");
         dropLayout.Children.Add(split);
         Grid.SetRow(split, 1);
-        var bottom = new Border { Child = actions };
+        var bottom = new Border { Child = actions, Background = DesktopPalette.Surface, BorderBrush = DesktopPalette.Border, BorderThickness = new Thickness(0, 1, 0, 0) };
         dropLayout.Children.Add(bottom);
         Grid.SetRow(bottom, 2);
         page.Content = dropLayout;
@@ -165,20 +185,51 @@ internal sealed class ImportWindow : Window
     {
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         grid.Children.Add(content);
-        var footer = new Border { Child = actions, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(4, 6) };
+        var footer = new Border { Child = actions, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = DesktopPalette.Border, Background = DesktopPalette.Surface, Padding = new Thickness(4, 6) };
         grid.Children.Add(footer);
         Grid.SetRow(footer, 1);
         return grid;
     }
 
-    static Control TwoPane(Control left, Control right)
+    static Control TwoPane(Control left, Control right, string leftTitle, string rightTitle, Button? browse = null)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("300,*"), Margin = new Thickness(10), ColumnSpacing = 10 };
-        grid.Children.Add(left);
-        var scroller = new ScrollViewer { Content = right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        grid.Children.Add(scroller);
-        Grid.SetColumn(scroller, 1);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("274,*"), Margin = new Thickness(0, 0, 0, 14), ColumnSpacing = 14 };
+        grid.Children.Add(Pane(left, leftTitle, true, browse));
+        grid.Children.Add(Pane(right, rightTitle, false));
+        Grid.SetColumn(grid.Children[1], 1);
         return grid;
+    }
+
+    static Border Pane(Control content, string title, bool queue, Button? browse = null)
+    {
+        var panel = new DockPanel();
+        var label = new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.Bold, Foreground = DesktopPalette.Ink, Margin = new Thickness(14, 12, 14, 10) };
+        DockPanel.SetDock(label, Dock.Top);
+        panel.Children.Add(label);
+        if (browse is not null)
+        {
+            browse.Margin = new Thickness(14, 0, 14, 8);
+            DockPanel.SetDock(browse, Dock.Top);
+            panel.Children.Add(browse);
+        }
+        content.Margin = queue ? new Thickness(8, 0, 8, 8) : new Thickness(14, 0, 14, 14);
+        if (content is ListBox list)
+        {
+            list.Background = DesktopPalette.Surface;
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        }
+        Control body = queue ? content : new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        panel.Children.Add(body);
+        return new Border { Child = panel, Background = queue ? DesktopPalette.Sidebar : DesktopPalette.Surface, BorderBrush = DesktopPalette.Border, BorderThickness = new Thickness(1), Padding = new Thickness(0) };
+    }
+
+    static void StylePrimary(Button button)
+    {
+        button.Background = DesktopPalette.Accent;
+        button.Foreground = DesktopPalette.Surface;
+        button.FontWeight = FontWeight.SemiBold;
+        button.Padding = new Thickness(18, 9);
+        button.CornerRadius = new CornerRadius(0);
     }
 
     async Task BrowseFolderAsync()
@@ -216,8 +267,7 @@ internal sealed class ImportWindow : Window
         Queue(session, paths);
         try { ImportLocations.Remember(root, category, lastFolder); }
         catch (Exception ex) { status.Text = "Could not save the source folder preference: " + ex.Message; }
-        if (ReferenceEquals(session, single)) { SetDraftItems(list, session.Entries); list.SelectedIndex = Math.Max(0, list.ItemCount - 1); }
-        else RefreshLists();
+        if (ReferenceEquals(session, single)) list.SelectedIndex = list.ItemCount - 1;
     }
 
     void Queue(DocumentImportSession session, IEnumerable<string> paths)
@@ -232,16 +282,32 @@ internal sealed class ImportWindow : Window
 
     void RefreshLists()
     {
-        SetDraftItems(bulkList, bulk.Entries);
-        SetDraftItems(dropList, dropped.Entries);
-        UpdateStatus();
+        FlushEditor();
+        updatingLists = true;
+        try
+        {
+            SetDraftItems(singleList, single.Entries);
+            SetDraftItems(bulkList, bulk.Entries);
+            SetDraftItems(dropList, dropped.Entries);
+        }
+        finally { updatingLists = false; }
+        ShowCurrentSelection();
     }
 
-    static void SetItems(ListBox list, IEnumerable<string> rows)
+    void QueueSelectionChanged(int page)
     {
-        int selected = list.SelectedIndex;
-        list.ItemsSource = rows.ToArray();
-        if (selected >= 0 && selected < list.ItemCount) list.SelectedIndex = selected;
+        if (!updatingLists && tabs.SelectedIndex == page) ShowCurrentSelection();
+    }
+
+    void ShowCurrentSelection()
+    {
+        switch (tabs.SelectedIndex)
+        {
+            case 0: ShowSelected(single, singleList, singleEditor); break;
+            case 1: ShowSelected(bulk, bulkList, bulkEditor); break;
+            case 2: ShowSelected(dropped, dropList, dropEditor); break;
+        }
+        addSingleButton.IsEnabled = single.Entries.ElementAtOrDefault(singleList.SelectedIndex) is { Imported: false };
     }
 
     static void SetDraftItems(ListBox list, IEnumerable<ImportDraft> drafts)
@@ -269,31 +335,73 @@ internal sealed class ImportWindow : Window
         FlushEditor();
         int index = list.SelectedIndex;
         activeDraft = session.Entries.ElementAtOrDefault(index);
-        host.Children.Clear(); editors.Clear(); dirty.Clear();
-        if (activeDraft is null) { UpdateStatus(); return; }
-        var fileName = new TextBlock { Text = Path.GetFileName(activeDraft.SourceFile), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 2, 2, 8) };
+        host.Children.Clear(); editors.Clear(); choiceEditors.Clear(); dirty.Clear();
+        if (activeDraft is null)
+        {
+            host.Children.Add(new TextBlock { Text = "Choose a file from the left to review its metadata.", Foreground = DesktopPalette.Muted, TextWrapping = TextWrapping.Wrap });
+            UpdateStatus();
+            return;
+        }
+        var fileName = new TextBlock
+        {
+            Text = Path.GetFileName(activeDraft.SourceFile), TextTrimming = TextTrimming.CharacterEllipsis,
+            FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = DesktopPalette.Ink,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         ToolTip.SetTip(fileName, activeDraft.SourceFile);
-        host.Children.Add(fileName);
+        var source = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(0, 3, 0, 10) };
+        source.Children.Add(fileName);
+        if (ReferenceEquals(session, single) && Path.GetExtension(activeDraft.SourceFile).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            var autofill = Named(new Button { Content = "Autofill from PDF" }, "Autofill metadata and text from the selected source file");
+            DesktopPalette.Secondary(autofill);
+            autofill.Click += async (_, _) => await AutofillSingleAsync();
+            source.Children.Add(autofill);
+            Grid.SetColumn(autofill, 1);
+        }
+        host.Children.Add(source);
         string[] fields = ["Title", "Author", "Year", "Venue", "Source", "Date", "Score (0–100)", "Review", "Category"];
-        var fieldGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowSpacing = 6, ColumnSpacing = 12 };
+        var fieldGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), RowSpacing = 8, ColumnSpacing = 12 };
         int fieldRow = 0;
         foreach (string field in fields)
         {
             if (category == "cabinets" && field == "Category") continue;
-            int row = fieldRow / 2, column = fieldRow % 2;
+            int row = fieldRow / 3, column = fieldRow % 3;
             while (fieldGrid.RowDefinitions.Count <= row) fieldGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var cell = new StackPanel { Spacing = 2 };
-            var input = Named(new TextBox { Text = DocumentImportSession.Read(activeDraft.Value, field), MinHeight = 32, IsEnabled = !activeDraft.Imported }, field);
-            var label = new TextBlock { Text = field, Margin = new Thickness(2, 2, 2, 0) };
-            cell.Children.Add(label); cell.Children.Add(input);
+            var label = new TextBlock { Text = field, Margin = new Thickness(2, 2, 2, 1), FontSize = 12, Foreground = DesktopPalette.Muted };
+            cell.Children.Add(label);
+            if (field == "Review" || field == "Category")
+            {
+                var input = Named(new ComboBox { MinHeight = 34, CornerRadius = new CornerRadius(0), HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !activeDraft.Imported, HorizontalContentAlignment = HorizontalAlignment.Stretch }, field);
+                var options = field == "Review"
+                    ? new[] { ("1", "Unreviewed"), ("2", "Abstract"), ("3", "Skim"), ("4", "Read") }
+                    : new[] { ("documents", "Documents"), ("chronicles", "Chronicles"), ("cabinets", "Cabinets") };
+                foreach (var option in options) input.Items.Add(new ComboBoxItem { Content = option.Item2, Tag = option.Item1 });
+                string current = DocumentImportSession.Read(activeDraft.Value, field);
+                int selected = Array.FindIndex(options, option => option.Item1 == current);
+                if (selected < 0 && current.Length > 0)
+                {
+                    selected = input.ItemCount;
+                    input.Items.Add(new ComboBoxItem { Content = current, Tag = current });
+                }
+                input.SelectedIndex = selected;
+                TrackChoice(activeDraft, field, input);
+                cell.Children.Add(input);
+            }
+            else
+            {
+                var input = Named(new TextBox { Text = DocumentImportSession.Read(activeDraft.Value, field), MinHeight = 34, CornerRadius = new CornerRadius(0), BorderBrush = DesktopPalette.Border, IsEnabled = !activeDraft.Imported }, field);
+                TrackEdit(activeDraft, field, input);
+                cell.Children.Add(input);
+            }
             fieldGrid.Children.Add(cell);
             Grid.SetRow(cell, row); Grid.SetColumn(cell, column);
-            TrackEdit(activeDraft, field, input);
             fieldRow++;
         }
         host.Children.Add(fieldGrid);
-        var detailsLabel = new TextBlock { Text = "Details / keywords", Margin = new Thickness(2, 4, 2, 0) };
-        var details = Named(new TextBox { Text = activeDraft.Value.Details, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 150, Height = 170, VerticalContentAlignment = VerticalAlignment.Top, IsEnabled = !activeDraft.Imported }, "Details / keywords");
+        var detailsLabel = new TextBlock { Text = "Details and keywords", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = DesktopPalette.Muted, Margin = new Thickness(2, 16, 2, 6) };
+        var details = Named(new TextBox { Text = activeDraft.Value.Details, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 120, Height = 142, CornerRadius = new CornerRadius(0), BorderBrush = DesktopPalette.Border, VerticalContentAlignment = VerticalAlignment.Top, IsEnabled = !activeDraft.Imported }, "Details / keywords");
         host.Children.Add(detailsLabel);
         host.Children.Add(details);
         TrackEdit(activeDraft, "Details / keywords", details);
@@ -314,6 +422,19 @@ internal sealed class ImportWindow : Window
         };
     }
 
+    void TrackChoice(ImportDraft draft, string field, ComboBox input)
+    {
+        choiceEditors[field] = input;
+        int initialIndex = input.SelectedIndex;
+        input.SelectionChanged += (_, _) =>
+        {
+            if (!ReferenceEquals(activeDraft, draft) || !choiceEditors.TryGetValue(field, out var current) ||
+                !ReferenceEquals(current, input) || input.SelectedIndex == initialIndex) return;
+            dirty.Add(field);
+            draft.EditedFields.Add(field);
+        };
+    }
+
     void FlushEditor()
     {
         if (activeDraft is null) return;
@@ -322,6 +443,11 @@ internal sealed class ImportWindow : Window
             if (!dirty.Contains(field)) continue;
             if (field == "Date") activeDraft.Value.Date = input.Text ?? "";
             else DocumentImportSession.Write(activeDraft.Value, field, input.Text ?? "");
+        }
+        foreach (var (field, input) in choiceEditors)
+        {
+            if (!dirty.Contains(field) || input.SelectedItem is not ComboBoxItem selected) continue;
+            DocumentImportSession.Write(activeDraft.Value, field, selected.Tag?.ToString() ?? "");
         }
     }
 
@@ -367,8 +493,6 @@ internal sealed class ImportWindow : Window
         await ProcessAsync(() => DocumentImportSession.Autofill(selected, operation!.Token, report));
         dirty.Clear();
         RefreshLists();
-        if (ReferenceEquals(activeDraft, selectedDraft))
-            ShowSelected(single, singleList, singleEditor);
         progress.Text = selectedDraft.Status;
     }
 
@@ -466,7 +590,20 @@ internal sealed class ImportWindow : Window
     }
 
     void UpdateUndo() { undoButton.IsEnabled = !busy && additions.Latest is not null; }
-    void UpdateStatus() { if (!busy) status.Text = $"{bulk.Entries.Count(d => d.Checked && !d.Imported)} checked in bulk · {dropped.Entries.Count(d => d.Checked && !d.Imported)} checked in drop queue"; UpdateUndo(); }
+    void UpdateStatus()
+    {
+        if (!busy)
+        {
+            status.Text = tabs.SelectedIndex switch
+            {
+                0 => single.Entries.Count() == 0 ? "Choose a source file to review its metadata." : activeDraft is null ? "Select the queued file to review its metadata." : "Review the fields and PDF text, then add the file.",
+                1 => $"{bulk.Entries.Count(d => d.Checked && !d.Imported)} checked · {bulk.Entries.Count()} in folder queue",
+                2 => $"{dropped.Entries.Count(d => d.Checked && !d.Imported)} checked · {dropped.Entries.Count()} in drop queue",
+                _ => "Choose a source mode to begin."
+            };
+        }
+        UpdateUndo();
+    }
 
     void OnDragOver(object? sender, DragEventArgs e) => e.DragEffects = !busy && e.DataTransfer.TryGetFiles()?.Any() == true ? DragDropEffects.Copy : DragDropEffects.None;
     void OnDrop(object? sender, DragEventArgs e)
@@ -482,7 +619,6 @@ internal sealed class ImportWindow : Window
     internal void SeedSingleReview(string sourceFile)
     {
         Queue(single, [sourceFile]);
-        SetDraftItems(singleList, single.Entries);
         if (singleList.ItemCount > 0) singleList.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
     }

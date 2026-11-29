@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Themes.Fluent;
+using Avalonia.Styling;
+using Avalonia.Media;
 
 namespace Tracker.Desktop;
 
@@ -90,7 +92,25 @@ internal sealed class DesktopApp : Application
     public override void Initialize()
     {
         Name = "Tracker";
-        Styles.Add(new FluentTheme());
+        RequestedThemeVariant = ThemeVariant.Light;
+        var theme = new FluentTheme();
+        theme.Palettes.Add(ThemeVariant.Light, new ColorPaletteResources { Accent = Color.Parse("#73000A") });
+        Styles.Add(theme);
+        foreach (string key in new[]
+        {
+            "DataGridRowSelectedBackgroundBrush", "DataGridRowSelectedHoveredBackgroundBrush",
+            "DataGridRowSelectedUnfocusedBackgroundBrush", "DataGridRowSelectedHoveredUnfocusedBackgroundBrush",
+            "ListItemBackgroundSelected", "ListItemBackgroundSelectedPointerOver", "ListItemBackgroundSelectedPressed",
+            "TreeViewItemBackgroundSelected", "TreeViewItemBackgroundSelectedPointerOver", "TreeViewItemBackgroundSelectedPressed"
+        })
+            Resources[key] = DesktopPalette.AccentTint;
+        foreach (string key in new[]
+        {
+            "DataGridRowSelectedBackgroundOpacity", "DataGridRowSelectedHoveredBackgroundOpacity",
+            "DataGridRowSelectedUnfocusedBackgroundOpacity", "DataGridRowSelectedHoveredUnfocusedBackgroundOpacity"
+        })
+            Resources[key] = 1d;
+        Resources["TextControlPlaceholderForeground"] = DesktopPalette.Muted;
         var gridTheme = new Uri("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml");
         Styles.Add(new StyleInclude(gridTheme) { Source = gridTheme });
     }
