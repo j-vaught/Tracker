@@ -2,7 +2,7 @@
 
 <img src="docs/images/tracker-icon.png" width="136" alt="Tracker's connected-books icon">
 
-Tracker is a portable Windows desktop application for organizing papers, documents, project notes, and cabinets like conference proceedings files.
+Tracker organizes papers, documents, project notes, and cabinets such as conference proceedings files. This branch adds a native desktop app for macOS, Linux, and Windows. It uses the V3 library format.
 
 Long story short, I started coding the first version of Tracker in 2010, when I was starting my PhD, to help me digest the papers I was reading. It was originally written in Visual Basic 6.0, which is a legend, but quite outdated now. Unfortunately, the original Tracker became slow as the database grew over time. There were so many bugs here and there. So I couldn't use it in recent years. Recently, I wanted to give Codex a shot at resurrecting the code, but this time I wanted it to be much faster, less buggy, and easier to use. I think Codex did a remarkable job and took the original VB6 code, understood its functionality, and converted it to C#. I was also able to add new features. I'm quite happy with this new one.
 
@@ -15,6 +15,14 @@ This new version has a much more stable database, supports indexing, and require
 Originally created by **Alphan Sahin**, developed and improved with assistance from **OpenAI Codex**. Source-available under PolyForm Noncommercial 1.0.0.
 
 **[Download Tracker V3 for Windows x64](downloads/Tracker-V3-win-x64.zip?raw=1)** · [Checksums](downloads/SHA256SUMS.txt) · [PDF manual](docs/Tracker-V3-User-Manual.pdf)
+
+## Native desktop builds
+
+Download the package for your operating system from the branch's **Desktop packages and GUI smoke checks** workflow. The macOS download contains `Tracker.app`. On Linux, extract the tarball and run `./Tracker`. On Windows, extract the complete ZIP and run `Tracker.Desktop.exe`.
+
+Use **Open library** to select an existing V3 library root. The library workspace keeps Active Folders, category and keyword filtering, selected-record details, and attachment actions in one window. **New document** opens single, bulk, and drag-and-drop import, with local PDF autofill and undo. **New recording** records a WAV attachment on the local device.
+
+See [desktop build and verification instructions](docs/DESKTOP.md) for supported architectures, dependencies, and troubleshooting. The following quick start describes the existing WinForms Windows download.
 
 ## Quick start
 
@@ -81,6 +89,10 @@ PDF reading is supplied by PdfPig, licensed under Apache License 2.0. Its comple
 ### .NET / Windows
 
 The self-contained release embeds .NET runtime components. Microsoft publishes .NET under MIT with additional third-party notices: <https://github.com/dotnet/runtime/blob/main/LICENSE.TXT> and <https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT>. The runtime license and third-party notice files are included in the portable ZIP. No Microsoft endorsement is implied.
+
+### Avalonia desktop and audio
+
+The native app uses Avalonia and its DataGrid under the MIT license, and SoundFlow and miniaudio for WAV recording and playback. Desktop builds include their [license and notice files](src/Tracker.Desktop/licenses/) along with the notices for the platform's native rendering and runtime dependencies.
 
 ### SQLite
 

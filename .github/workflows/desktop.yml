@@ -1,0 +1,117 @@
+name: Desktop packages and GUI smoke checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop-package:
+    name: ${{ matrix.rid }} package${{ matrix.smoke && ' and GUI smoke' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            runner: macos-15
+            smoke: true
+          - rid: osx-x64
+            runner: macos-15-intel
+            smoke: true
+          - rid: linux-x64
+            runner: ubuntu-latest
+            smoke: true
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            smoke: true
+          - rid: win-x64
+            runner: windows-latest
+            smoke: true
+          - rid: win-arm64
+            runner: windows-11-arm
+            smoke: true
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build self-contained desktop package
+        shell: pwsh
+        run: ./src/scripts/Build-Desktop.ps1 -RuntimeIdentifier ${{ matrix.rid }}
+      - name: Verify package contents and native libraries
+        shell: pwsh
+        run: |
+          $root = "dist/${{ matrix.rid }}"
+          foreach ($name in @('LICENSE.txt', 'NOTICE.txt', 'THIRD_PARTY_NOTICES.md', 'licenses/NuGet-Package-Licenses.txt', 'licenses/SoundFlow-LICENSE.txt', 'licenses/SoundFlow-THIRD-PARTY-NOTICES.txt', 'licenses/miniaudio-LICENSE.txt', 'licenses/Avalonia-LICENSE.txt', 'licenses/Avalonia-DataGrid-LICENSE.txt', 'licenses/MicroCom-LICENSE.txt', 'licenses/PdfPig-LICENSE.txt', 'licenses/SQLite-LICENSE.txt', 'licenses/SQLitePCLRaw-LICENSE.txt', 'licenses/SQLitePCLRaw-NOTICE.txt', 'licenses/Tmds.DBus-LICENSE.txt', 'licenses/Microsoft.NET.Runtime-LICENSE.txt', 'licenses/Microsoft.NET.Runtime-THIRD-PARTY-NOTICES.txt')) {
+            if (!(Test-Path -LiteralPath "$root/$name")) { throw "Missing package notice: $name" }
+          }
+          $files = Get-ChildItem -LiteralPath $root -File -Recurse
+          $names = @($files.Name)
+          if (!($names | Where-Object { $_ -match 'miniaudio\.(dll|dylib|so)$' })) { throw 'SoundFlow native audio library is missing.' }
+          if (!($names | Where-Object { $_ -match '(e_sqlite3|sqlite3)\.(dll|dylib|so)$' })) { throw 'SQLite native library is missing.' }
+          if (!($names | Where-Object { $_ -match 'libSkiaSharp\.(dll|dylib|so)$' })) { throw 'SkiaSharp native rendering library is missing.' }
+          if (!($names | Where-Object { $_ -match 'libHarfBuzzSharp\.(dll|dylib|so)$' })) { throw 'HarfBuzz native text library is missing.' }
+          if ('${{ matrix.rid }}'.StartsWith('osx-')) {
+            if (!($names | Where-Object { $_ -match '^NuGet-SkiaSharp\.NativeAssets\.macOS-.*-THIRD-PARTY-NOTICES\.txt$' })) { throw 'macOS SkiaSharp notices are missing.' }
+            if (!($names | Where-Object { $_ -match '^NuGet-HarfBuzzSharp\.NativeAssets\.macOS-.*-THIRD-PARTY-NOTICES\.txt$' })) { throw 'macOS HarfBuzz notices are missing.' }
+          } elseif ('${{ matrix.rid }}'.StartsWith('linux-')) {
+            if (!($names | Where-Object { $_ -match '^NuGet-SkiaSharp\.NativeAssets\.Linux-.*-THIRD-PARTY-NOTICES\.txt$' })) { throw 'Linux SkiaSharp notices are missing.' }
+            if (!($names | Where-Object { $_ -match '^NuGet-HarfBuzzSharp\.NativeAssets\.Linux-.*-THIRD-PARTY-NOTICES\.txt$' })) { throw 'Linux HarfBuzz notices are missing.' }
+          } else {
+            if (!($names | Where-Object { $_ -match '^NuGet-SkiaSharp\.NativeAssets\.Win32-.*-THIRD-PARTY-NOTICES\.txt$' })) { throw 'Windows SkiaSharp notices are missing.' }
+            if (!($names | Where-Object { $_ -match '^NuGet-HarfBuzzSharp\.NativeAssets\.Win32-.*-THIRD-PARTY-NOTICES\.txt$' })) { throw 'Windows HarfBuzz notices are missing.' }
+          }
+          if ('${{ matrix.rid }}'.StartsWith('osx-')) {
+            $bundle = "$root/Tracker.app"
+            if (!(Test-Path -LiteralPath "$bundle/Contents/Info.plist")) { throw 'Tracker.app has no Info.plist.' }
+            if (!(Select-String -Path "$bundle/Contents/Info.plist" -Pattern 'NSMicrophoneUsageDescription')) { throw 'Microphone usage text is missing.' }
+            if (!(Test-Path -LiteralPath "$bundle/Contents/Resources/licenses/miniaudio-LICENSE.txt")) { throw 'The app bundle does not carry the native audio license.' }
+            if (!(Test-Path -LiteralPath "$bundle/Contents/Resources/licenses/Microsoft.NET.Runtime-THIRD-PARTY-NOTICES.txt")) { throw 'The app bundle does not carry .NET runtime notices.' }
+            if (!($names | Where-Object { $_ -match 'libAvaloniaNative\.dylib$' })) { throw 'The Avalonia macOS native backend is missing.' }
+            if ($IsMacOS) { & plutil -lint "$bundle/Contents/Info.plist"; if ($LASTEXITCODE -ne 0) { throw 'Invalid Info.plist.' } }
+          } elseif ('${{ matrix.rid }}'.StartsWith('linux-')) {
+            if (!(Test-Path -LiteralPath "$root/Tracker")) { throw 'Linux launcher is missing.' }
+            if (!(Test-Path -LiteralPath "$root/Tracker.Desktop")) { throw 'Linux apphost is missing.' }
+          } else {
+            if (!(Test-Path -LiteralPath "$root/Tracker.Desktop.exe")) { throw 'Windows executable is missing.' }
+            if (!($names | Where-Object { $_ -match '^av_libglesv2\.dll$' })) { throw 'The Windows ANGLE native renderer is missing.' }
+          }
+      - name: Install Linux GUI test dependencies
+        if: startsWith(matrix.rid, 'linux-') && matrix.smoke
+        run: sudo apt-get update && sudo apt-get install -y xvfb libx11-6 libxext6 libxrender1 libxfixes3 libxi6 libxcursor1 libice6 libsm6 libfontconfig1
+      - name: Run GUI smoke test
+        if: matrix.smoke
+        shell: pwsh
+        run: |
+          $root = "dist/${{ matrix.rid }}"
+          $library = (Resolve-Path 'example-library').Path
+          if ('${{ matrix.rid }}'.StartsWith('osx-')) {
+            & "$root/Tracker.app/Contents/MacOS/Tracker.Desktop" --smoke-test $library
+          } elseif ('${{ matrix.rid }}'.StartsWith('linux-')) {
+            xvfb-run -a "$root/Tracker" --smoke-test $library
+          } else {
+            $stdout = Join-Path $env:RUNNER_TEMP 'tracker-smoke.stdout.txt'
+            $stderr = Join-Path $env:RUNNER_TEMP 'tracker-smoke.stderr.txt'
+            $process = Start-Process -FilePath "$root/Tracker.Desktop.exe" -ArgumentList @('--smoke-test', ('"{0}"' -f $library)) -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout }
+            if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr }
+            if ($process.ExitCode -ne 0) { throw "GUI smoke test failed with exit code $($process.ExitCode)" }
+          }
+          if (-not '${{ matrix.rid }}'.StartsWith('win-') -and $LASTEXITCODE -ne 0) { throw "GUI smoke test failed with exit code $LASTEXITCODE" }
+      - name: Archive macOS app bundle
+        if: startsWith(matrix.rid, 'osx-')
+        run: ditto -c -k --sequesterRsrc --keepParent dist/${{ matrix.rid }}/Tracker.app dist/Tracker-${{ matrix.rid }}.zip
+      - name: Archive Linux package with executable modes
+        if: startsWith(matrix.rid, 'linux-')
+        run: tar -czf dist/Tracker-${{ matrix.rid }}.tar.gz -C dist/${{ matrix.rid }} .
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-${{ matrix.rid }}
+          path: |
+            dist/${{ matrix.rid }}/
+            dist/Tracker-${{ matrix.rid }}.zip
+            dist/Tracker-${{ matrix.rid }}.tar.gz
+          if-no-files-found: error

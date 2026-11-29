@@ -8,6 +8,7 @@
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <InternalsVisibleTo Include="Tracker" />
+    <InternalsVisibleTo Include="Tracker.Desktop" />
     <InternalsVisibleTo Include="Tracker.Core.Tests" />
   </ItemGroup>
 </Project>
